@@ -491,6 +491,38 @@ nacm_rule_rpc(const char *rpc,
     goto done;
 }
 
+/*! Does a rule-list apply to any of the user's groups
+ *
+ * RFC 8341 3.2.7 (group leaf-list of rule-list): "The string '*' indicates
+ * that all groups apply to the entry." So a rule-list naming '*' applies to
+ * every user who is in at least one group.
+ * @param[in]  rlist    rule-list node
+ * @param[in]  gvec     The user's groups
+ * @param[in]  glen     Length of gvec
+ * @retval     1        Applies
+ * @retval     0        Does not apply
+ */
+static int
+nacm_rlist_match(cxobj  *rlist,
+                 cxobj **gvec,
+                 size_t  glen)
+{
+    size_t j;
+    char  *gname;
+
+    if (glen == 0)
+        return 0;
+    if (nacm_rule_list_has_group(rlist, "*"))
+        return 1;
+    for (j=0; j<glen; j++){
+        if ((gname = xml_find_body(gvec[j], "name")) == NULL)
+            continue;
+        if (nacm_rule_list_has_group(rlist, gname))
+            return 1;
+    }
+    return 0;
+}
+
 /*! Process nacm incoming RPC message validation steps
  *
  * @param[in]  h        Clixon handle
@@ -525,7 +557,6 @@ nacm_rpc(clixon_handle h,
     size_t  rlen;
     int     i, j;
     char   *exec_default = NULL;
-    char   *gname;
     char   *action;
     int     match= 0;
     cvec   *nsc = NULL;
@@ -564,13 +595,8 @@ nacm_rpc(clixon_handle h,
         goto done;
     for (i=0; i<rlistlen; i++){
         rlist = rlistvec[i];
-        /* Loop through user's group to find match in this rule-list */
-        for (j=0; j<glen; j++){
-            gname = xml_find_body(gvec[j], "name");
-            if (nacm_rule_list_has_group(rlist, gname))
-                break; /* found */
-        }
-        if (j==glen) /* not found */
+        /* Does this rule-list name one of the user's groups, or '*' */
+        if (!nacm_rlist_match(rlist, gvec, glen))
             continue;
         /* 7. For each rule-list entry found, process all rules, in order,
            until a rule that matches the requested access operation is
@@ -735,7 +761,6 @@ nacm_datanode_prepare(clixon_handle    h,
     int        i;
     int        j;
     int        k;
-    char      *gname;
     cxobj    **rvec = NULL; /* rules */
     size_t     rlen;
     cxobj     *xrule;
@@ -753,13 +778,8 @@ nacm_datanode_prepare(clixon_handle    h,
     yspec = clicon_dbspec_yang(h);
     for (i=0; i<rlistlen; i++){         /* Loop through rule list */
         rlist = rlistvec[i];
-        /* Loop through user's group to find match in this rule-list */
-        for (j=0; j<glen; j++){
-            gname = xml_find_body(gvec[j], "name");
-            if (nacm_rule_list_has_group(rlist, gname))
-                break; /* found */
-        }
-        if (j==glen) /* not found */
+        /* Does this rule-list name one of the user's groups, or '*' */
+        if (!nacm_rlist_match(rlist, gvec, glen))
             continue;
         /* 6. For each rule-list entry found, process all rules, in order,
            until a rule that matches the requested access operation is
