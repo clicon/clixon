@@ -491,6 +491,44 @@ nacm_rule_rpc(const char *rpc,
     goto done;
 }
 
+/*! Is a YANG node, or one of its ancestors, marked nacm:default-deny-*
+ *
+ * RFC 8341 3.4.4 step 10 (rpc), 3.4.5 steps 9 and 10 (data): with no
+ * matching rule, a node whose definition has nacm:default-deny-all (or,
+ * for write, nacm:default-deny-write) is denied, "and all its
+ * descendants", so the marks of the ancestors count too.
+ * @param[in]  ys     YANG node (data node or rpc), may be NULL
+ * @param[in]  write  1: write access (default-deny-write counts too)
+ * @retval     1      Denied by default
+ * @retval     0      Not marked
+ * @retval    -1      Error
+ */
+static int
+nacm_default_deny(yang_stmt *ys,
+                  int        write)
+{
+    int exist;
+
+    for (; ys != NULL; ys = yang_parent_get(ys)){
+        enum rfc_6020 kw = yang_keyword_get(ys);
+
+        if (kw == Y_MODULE || kw == Y_SUBMODULE || kw == Y_SPEC)
+            break;
+        exist = 0;
+        if (yang_extension_value(ys, "default-deny-all", NACM_NS, &exist, NULL) < 0)
+            return -1;
+        if (exist)
+            return 1;
+        if (write){
+            if (yang_extension_value(ys, "default-deny-write", NACM_NS, &exist, NULL) < 0)
+                return -1;
+            if (exist)
+                return 1;
+        }
+    }
+    return 0;
+}
+
 /*! Does a rule-list apply to any of the user's groups
  *
  * RFC 8341 3.2.7 (group leaf-list of rule-list): "The string '*' indicates
@@ -636,6 +674,24 @@ nacm_rpc(clixon_handle h,
         advertised in the server capabilities and the "rpc" statement
         contains a "nacm:default-deny-all" statement, then the protocol
         operation is denied. */
+    if (module != NULL){
+        yang_stmt *ymod;
+        yang_stmt *yrpc;
+
+        if ((ymod = yang_find_module_by_name(clicon_dbspec_yang(h), module)) != NULL &&
+            (yrpc = yang_find(ymod, Y_RPC, rpc)) != NULL){
+            int ret;
+
+            if ((ret = nacm_default_deny(yrpc, 0)) < 0)
+                goto done;
+            if (ret == 1){
+                clixon_debug(CLIXON_DBG_NACM, "NACM rpc %s: default-deny-all", rpc);
+                if (netconf_access_denied(cbret, "application", "default deny") < 0)
+                    goto done;
+                goto deny;
+            }
+        }
+    }
     /* 11.  If the requested protocol operation is the NETCONF
         <kill-session> or <delete-config>, then the protocol operation
         is denied. */
@@ -1030,6 +1086,19 @@ nacm_datanode_write_recurse(clixon_handle h,
             pv = NEXTQ(prepvec *, pv);
         } while (pv && pv != pv_list);
     }
+    /* No rule matched: steps 10 (default-deny-write or -all) and 12
+     * (write-default) */
+    if (ret == 0 && xml_spec(xn) != NULL){
+        int dd;
+
+        if ((dd = nacm_default_deny(xml_spec(xn), 1)) < 0)
+            goto done;
+        if (dd == 1){
+            if (netconf_access_denied(cbret, "application", "default deny") < 0)
+                goto done;
+            goto deny;
+        }
+    }
     /* If no rule match, check default rule: if deny then break traversal and send error */
     if (ret == 0 && !defpermit){
         if (netconf_access_denied(cbret, "application", "default deny") < 0)
@@ -1146,8 +1215,15 @@ nacm_datanode_write(clixon_handle    h,
         "nacm:default-deny-write" or a "nacm:default-deny-all"
         statement, then the access request is denied for the data node
         and all its descendants.
-        XXX
     */
+    if (strcmp(write_default, "deny") != 0 && xreq != NULL){
+        if ((ret = nacm_datanode_write_recurse(h, xreq, NULL, 1,
+                                               clicon_dbspec_yang(h),
+                                               cbret, &xpath)) < 0)
+            goto done;
+        if (ret == 0)
+            goto deny;
+    }
     /*12.  For a "write" access operation, if the "write-default" leaf is
         set to "permit", then permit the data node access request;
         otherwise, deny the request.*/
@@ -1301,7 +1377,7 @@ nacm_datanode_read_recurse(clixon_handle h,
     cxobj   *x;
     int      ix;
     prepvec *pv;
-    int      ret;
+    int      ret = 0;
 
     if (xml_spec(xn)){ /* Check this node */
         pv = pv_list;
@@ -1317,6 +1393,16 @@ nacm_datanode_read_recurse(clixon_handle h,
                     break; /* stop at first match */
                 pv = NEXTQ(prepvec *, pv);
             } while (pv && pv != pv_list);
+        }
+        /* 9. No rule matched: a node marked nacm:default-deny-all (or under
+         * one) is left out with its descendants, whatever read-default is */
+        if (ret == 0){
+            int dd;
+
+            if ((dd = nacm_default_deny(xml_spec(xn), 0)) < 0)
+                goto done;
+            if (dd == 1)
+                xml_flag_set(xn, XML_FLAG_DENY);
         }
     }
     /* If node should be purged, dont recurse and defer removal to caller */
