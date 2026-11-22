@@ -109,7 +109,6 @@ wait_backend
 # Silent case first: same import prefix as the defining module
 new "populate top2 interface eth0"
 expectpart "$($clixon_cli -1 -f $cfg set top2 interface eth0 config name eth0 2>&1)" 0 '^$'
-exit
 new "populate top2 interface eth1"
 expectpart "$($clixon_cli -1 -f $cfg set top2 interface eth1 config name eth1 2>&1)" 0 '^$'
 
