@@ -796,6 +796,8 @@ leafref_append_path(yang_stmt *yn,
 {
     int        retval = -1;
     yang_stmt *ytype;
+    yang_stmt *yorig;
+    yang_stmt *ytype_node;
     yang_stmt *ypath;
     yang_stmt *yresolved;
     char      *resolved_name;
@@ -809,8 +811,16 @@ leafref_append_path(yang_stmt *yn,
 
     if ((ytype = yang_find(yn, Y_TYPE, NULL)) == NULL)
         goto ok;
+    /* Resolve unprefixed typedefs in the grouping's defining module */
+    ytype_node = yn;
+    if ((yorig = yang_orig_get(yn)) != NULL &&
+        yang_flag_get(ytype, YANG_FLAG_REFINE) == 0){
+        ytype_node = yorig;
+        if ((ytype = yang_find(ytype_node, Y_TYPE, NULL)) == NULL)
+            goto ok;
+    }
     /* Resolve through typedefs to get the built-in type */
-    if (yang_type_resolve(yn, yn, ytype,
+    if (yang_type_resolve(ytype_node, ytype_node, ytype,
                           &yresolved, NULL, NULL, NULL, NULL, NULL) < 0)
         goto done;
     if (yresolved == NULL)
@@ -838,7 +848,7 @@ leafref_append_path(yang_stmt *yn,
             if (yang_keyword_get(ytsub) != Y_TYPE)
                 continue;
             /* Resolve through typedefs to find the actual type */
-            if (yang_type_resolve(yn, yn, ytsub,
+            if (yang_type_resolve(ytype_node, ytype_node, ytsub,
                                   &yrestype, NULL, NULL, NULL, NULL, NULL) < 0)
                 goto done;
             if (yrestype == NULL)
