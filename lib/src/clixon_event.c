@@ -548,10 +548,10 @@ event_handle_eintr(clixon_handle h)
         goto exit;
     }
     else if (clicon_sig_child_get()){
+        clicon_sig_child_set(0);
         /* Go through processes and wait for child processes */
         if (clixon_process_waitpid(h) < 0)
             goto done;
-        clicon_sig_child_set(0);
     }
     else if (clicon_sig_ignore_get()){
         clicon_sig_ignore_set(0);
@@ -695,6 +695,12 @@ clixon_event_loop(clixon_handle h)
         return clixon_event_select_loop(h);
     }
     while (clixon_exit_get() != 1) {
+        if (clicon_sig_child_get()){
+            /* Reap children whose SIGCHLD arrived outside poll() */
+            clicon_sig_child_set(0);
+            if (clixon_process_waitpid(h) < 0)
+                goto done;
+        }
         nfds = _ee_prio_nr + _ee_nr;
         if (nfds > nfds_max){
             struct pollfd *fds1;

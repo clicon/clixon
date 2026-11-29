@@ -69,6 +69,7 @@ Developers may need to change their code
 
 ### Corrected Bugs
 
+* Fixed: [Poll() event handling introduced in 7.4 may leave a zombie](https://github.com/clicon/clixon/issues/604)
 * Fixed: [RESTCONF depth query attribute broken](https://github.com/clicon/clixon/issues/718)
 * Fixed: [Intermittent Wrong NACM Decisions](https://github.com/clicon/clixon/issues/698)
 * Fixed: [NETCONF notifications: Internal socker receive could merge or lose NETCONF messages arriving back-to-back](https://github.com/clicon/clixon/issues/717)

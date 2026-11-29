@@ -363,10 +363,10 @@ clixon_event_select_loop(clixon_handle h)
     while (clixon_exit_get() != 1){
         FD_ZERO(&fdset);
         if (clicon_sig_child_get()){
-            /* Go through processes and wait for child processes */
+            clicon_sig_child_set(0);
+            /* Reap children whose SIGCHLD arrived outside select() */
             if (clixon_process_waitpid(h) < 0)
                 goto err;
-            clicon_sig_child_set(0);
         }
         for (e=ee; e; e=e->e_next)
             if (e->e_type == EVENT_FD)
@@ -402,10 +402,10 @@ clixon_event_select_loop(clixon_handle h)
                     retval = 0;
                 }
                 else if (clicon_sig_child_get()){
+                    clicon_sig_child_set(0);
                     /* Go through processes and wait for child processes */
                     if (clixon_process_waitpid(h) < 0)
                         goto err;
-                    clicon_sig_child_set(0);
                     continue;
                 }
                 else if (clicon_sig_ignore_get()){

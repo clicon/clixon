@@ -302,6 +302,10 @@ clixon_proc_socket(clixon_handle h,
 /*! Close socket
  *
  * @see clixon_proc_socket which creates the child and sockets closed and killed here
+ * @param[in]  pid  Process id of child
+ * @param[in]  sock Socket to child
+ * @retval     0    OK
+ * @retval    -1    Error
  */
 int
 clixon_proc_socket_close(pid_t pid,
@@ -702,6 +706,9 @@ clixon_process_delete_only(process_entry_t *pe)
 }
 
 /*! Delete all Upgrade callbacks
+ *
+ * @param[in]  h  Clixon handle
+ * @retval     0  OK
  */
 int
 clixon_process_delete_all(clixon_handle h)
@@ -716,6 +723,11 @@ clixon_process_delete_all(clixon_handle h)
 }
 
 /*! Run process
+ *
+ * @param[in]  pid0  Process id
+ * @param[out] runp  If set, returns 1 if process is running,
+ * @retval     0     OK
+ * @retval    -1     Error
  */
 static int
 proc_op_run(pid_t pid0,
@@ -746,6 +758,14 @@ proc_op_run(pid_t pid0,
     return retval;
 }
 
+/*! Find process entry given name and return pid if running
+ *
+ * @param[in]  h     clicon handle
+ * @param[in]  name  Name of process
+ * @param[out] pid   Process id if running, else 0
+ * @retval     0     OK
+ * @retval    -1     Error
+ */
 int
 clixon_process_pid(clixon_handle h,
                    const char   *name,
@@ -774,7 +794,6 @@ clixon_process_pid(clixon_handle h,
         }
         pe = NEXTQ(process_entry_t *, pe);
     } while (pe != _proc_entry_list);
-
 done:
     return retval;
 }
@@ -870,7 +889,6 @@ clixon_process_operation(clixon_handle  h,
  * @param[out] cbret   XML status string
  * @retval     0       OK
  * @retval    -1       Error
-
  */
 int
 clixon_process_status(clixon_handle  h,
@@ -982,6 +1000,7 @@ clixon_process_start_all(clixon_handle h)
 
 /*! Traverse all processes and check pending start/stop/restarts
  *
+ * @param[in]  fd  Dummy
  * @param[in]  h   Clixon handle
  * @retval     0   OK
  * @retval    -1   Error
@@ -1145,7 +1164,6 @@ clixon_process_sched_register(clixon_handle h,
  * @param[in]  h  Clixon handle
  * @retval     0  OK
  * @retval    -1  Error
-
  */
 int
 clixon_process_waitpid(clixon_handle h)
@@ -1208,7 +1226,7 @@ clixon_process_waitpid(clixon_handle h)
                         break;
                     }
                     pe->pe_operation = PROC_OP_NONE;
-                    break; /* pid is unique */
+                    /* No break: several children may have exited */
                 }
                 else
                     clixon_debug(CLIXON_DBG_PROC | CLIXON_DBG_DETAIL, "waitpid(%d) nomatch:%d",
