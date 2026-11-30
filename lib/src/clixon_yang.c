@@ -2981,6 +2981,47 @@ ys_populate_leaf1(clixon_handle h,
     return retval;
 }
 
+/*! Check that a default value is valid according to the type of the leaf/leaf-list
+ *
+ * RFC 7950 Sec 7.6.1 / 7.7.2: The value of the "default" statement MUST be valid
+ * according to the type. cv_parse1() only checks the base type, not restrictions
+ * such as enum, range, length, pattern, identity or union members.
+ * @param[in] h    Clixon handle
+ * @param[in] ys   Leaf or leaf-list, with cv set
+ * @param[in] cv   Default value
+ * @retval    0    OK
+ * @retval   -1    Invalid default or error, clixon_err called
+ */
+static int
+ys_default_validate(clixon_handle h,
+                    yang_stmt    *ys,
+                    cg_var       *cv)
+{
+    int        retval = -1;
+    char      *reason = NULL;
+    char      *str = NULL;
+    yang_stmt *ymod;
+    int        ret;
+
+    if ((ret = ys_cv_validate(h, cv, ys, NULL, &reason)) < 0)
+        goto done;
+    if (ret == 0){
+        str = cv2str_dup(cv);
+        ymod = ys_module(ys);
+        clixon_err(OE_YANG, 0, "Invalid default value \"%s\" of %s %s in module %s: %s",
+                   str?str:"", yang_key2str(yang_keyword_get(ys)), yang_argument_get(ys),
+                   ymod?yang_argument_get(ymod):"", reason?reason:"");
+        goto done;
+    }
+    retval = 0;
+ done:
+    if (reason)
+        free(reason);
+    if (str)
+        free(str);
+    return retval;
+}
+
 /*! Populate yang leafs after parsing. Create cv and fill it in.
  *
  * Populate leaf in 2nd round of yang parsing, now that context is complete:
@@ -2988,6 +3029,7 @@ ys_populate_leaf1(clixon_handle h,
  * 2. Create the CV using cvtype and name it
  * 3. Check if default value. Here we parse the string in the default-stmt and add it to leafs cv.
  * 4. Check if leaf is part of list, if key exists mark leaf as key/unique
+ * 5. Check that default values are valid according to type
  * XXX: extend type search
  *
  * @param[in] h    Clixon handle
@@ -3002,6 +3044,7 @@ ys_populate_leaf2(clixon_handle h,
     int             retval = -1;
     cg_var         *cv = NULL;
     cg_var         *cv2;
+    cvec           *cvv;
     yang_stmt      *yparent;
     yang_stmt      *ydef;
     yang_stmt      *ydef2;
@@ -3132,6 +3175,22 @@ ys_populate_leaf2(clixon_handle h,
             goto done;
     }
     yang_cv_set(ys, cv);
+    cv = NULL; /* now owned by ys */
+    /* 5. Check default values are valid according to type (except leafref) */
+    if (restype == NULL || strcmp(restype, "leafref") != 0){
+        if (yang_keyword_get(ys) == Y_LEAF_LIST){
+            if ((cvv = yang_cvec_get(ys)) != NULL){
+                cv2 = NULL;
+                while ((cv2 = cvec_each(cvv, cv2)) != NULL)
+                    if (ys_default_validate(h, ys, cv2) < 0)
+                        goto done;
+            }
+        }
+        else if (!cv_flag(yang_cv_get(ys), V_UNSET)){
+            if (ys_default_validate(h, ys, yang_cv_get(ys)) < 0)
+                goto done;
+        }
+    }
     retval = 0;
   done:
     if (origtype)

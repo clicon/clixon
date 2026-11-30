@@ -55,7 +55,8 @@ module clixon-config {
 
     revision 2026-10-01 {
         description
-            "Deprecated:
+            "Changed default value of CLICON_XMLDB_CACHE_STATUS to file-inmem
+             Deprecated:
                   CLICON_EVENT_SELECT
              Obsoleted:
                   CLICON_YANG_SCHEMA_MOUNT_SHARE
@@ -1365,7 +1366,7 @@ module clixon-config {
             }
             leaf status {
                 type xmldb_cache_status;
-                default file_inmem;
+                default file-inmem;
             }
         }
         leaf CLICON_XML_CHANGELOG {

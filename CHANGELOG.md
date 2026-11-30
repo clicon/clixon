@@ -24,6 +24,7 @@ Expected: January 2027
 
 ### Features
 
+* Sanity check YANG leaf default values
 * Added server-side timeout for notifications to protect against slow, suspended or orphaned subscribers
   * See [An idle clixon_cli session eventually blocks clixon_backend indefinitely](https://github.com/clicon/clixon-controller/issues/269)
 * Improved signal-safety by removing unsafe operations such as logging in signal handlers
@@ -81,6 +82,7 @@ Developers may need to change their code
 
 ### Corrected Bugs
 
+* Fixed typo: Changed default value of CLICON_XMLDB_CACHE_STATUS from `file_inmem` to `file-inmem`
 * Fixed: [Poll() event handling introduced in 7.4 may leave a zombie](https://github.com/clicon/clixon/issues/604)
 * Fixed: [RESTCONF depth query attribute broken](https://github.com/clicon/clixon/issues/718)
 * Fixed: [Intermittent Wrong NACM Decisions](https://github.com/clicon/clixon/issues/698)
