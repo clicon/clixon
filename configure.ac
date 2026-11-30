@@ -233,24 +233,6 @@ fi
 AC_CHECK_HEADERS(curl/curl.h,[])
 AC_CHECK_LIB(curl, curl_global_init)
 
-# Experimental: Curl publish notification stream to eg Nginx nchan.
-AC_ARG_ENABLE(publish, AS_HELP_STRING([--enable-publish],
-	[Enable publish of notification streams using SSE and curl]),[
-	  if test "$enableval" = no; then
-	      ac_enable_publish=no
-	  else
-	      ac_enable_publish=yes
-          fi
-        ],
-	[ ac_enable_publish=no])
-if test "$ac_enable_publish" = "yes"; then
-   if test "x${with_libcurl}" = "xno"; then
-      AC_MSG_ERROR([--enable-publish conflicts with --without-libcurl])
-   fi
-   AC_DEFINE(CLIXON_PUBLISH_STREAMS, 1, [Enable publish of notification streams using SSE and curl])
-fi
-AC_MSG_RESULT(publish is $ac_enable_publish)
-
 AC_CHECK_HEADERS(cligen/cligen.h,, AC_MSG_ERROR([CLIgen missing. Try: git clone https://github.com/clicon/cligen.git]))
 
 AC_CHECK_LIB(cligen, cligen_init,, AC_MSG_ERROR([CLIgen missing. Try: git clone https://github.com/clicon/cligen.git]))

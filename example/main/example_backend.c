@@ -1721,12 +1721,6 @@ clixon_plugin_init(clixon_handle h)
             retention.tv_sec = clicon_option_int(h, "CLICON_STREAM_RETENTION");
         if (stream_add(h, "EXAMPLE", "Example event stream", 1, &retention) < 0)
             goto done;
-        /* Enable nchan pub/sub streams
-         * assumes: CLIXON_PUBLISH_STREAMS, eg configure --enable-publish
-         */
-        if (clicon_option_exists(h, "CLICON_STREAM_PUB") &&
-            stream_publish(h, "EXAMPLE") < 0)
-            goto done;
         if (example_stream_timer_setup(h, _notification_stream_s) < 0)
             goto done;
     }

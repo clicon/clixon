@@ -112,9 +112,4 @@ int stream_notify(clixon_handle h, const char *stream, const char *event, ...)  
 int stream_replay_add(event_stream_t *es, struct timeval *tv, cxobj *xv);
 int stream_replay_trigger(clixon_handle h, char *stream, stream_fn_t fn, void *arg);
 
-/* Experimental publish streams using SSE. CLIXON_PUBLISH_STREAMS should be set */
-int stream_publish(clixon_handle h, char *stream);
-int stream_publish_init();
-int stream_publish_exit();
-
 #endif /* _CLIXON_STREAM_H_ */

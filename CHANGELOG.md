@@ -43,8 +43,6 @@ Expected: January 2027
 * New `commit-info` rpc in clixon-lib returning a digest of the running datastore
   * Intended for commit history and audit logging
   * Digest computed on demand on compact XML of running, without default values, including XML attributes
-* New `clixon-autocli@2026-10-01.yang` revision
-  * Added extension: `expand`
 * List-pagination
   * Updated to 2026-10-09 versions: Primary draft: `draft-ietf-netconf-listdraft-ietf-netconf-list-pagination-15.txt`
   * `sort-by` (renamed from `sort`), `where`, and `offset` are now `if-feature`-gated by the draft
@@ -54,6 +52,18 @@ Expected: January 2027
 
 ### API changes on existing protocol/config features
 
+* Removed experimental --enable-publish configure option (nchan stream publishing).
+* New `clixon-autocli@2026-10-01.yang` revision
+  * Added extension: `expand`
+* New `clixon-config@2026-10-01.yang` revision
+   * Deprecated options:
+     * CLICON_EVENT_SELECT
+   * Obsoleted options:
+     * CLICON_YANG_SCHEMA_MOUNT_SHARE, CLICON_CLI_EXPAND_LEAFREF
+   * Un-obsoleted options:
+     * CLICON_STREAM_URL, still used for the RFC 8040 stream location
+   * Removed obsolete options:
+     * CLICON_NETCONF_CREATOR_ATTR, CLICON_DATASTORE_CACHE, CLICON_STREAM_PUB
 * New `clixon-lib@2026-10-01.yang` revision
    * Extended `config-path-info` rpc with `db` paramater
    * Added `commit-info` rpc
@@ -62,6 +72,8 @@ Expected: January 2027
 
 Developers may need to change their code
 
+* Removed stream API functions:
+  * `stream_publish()`, `stream_publish_init()` and `stream_publish_exit()`
 * Added `wherensc` parameter to `clicon_rpc_get_pageable_list()`
   * Change call: clixon_rpc_get_pageable_list(..., xt)` --> clixon_rpc_get_pageable_list(..., NULL, xt)`
 * Added `db` parameter to `clixon_rpc_config_path_info()`

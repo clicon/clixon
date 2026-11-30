@@ -122,7 +122,6 @@ backend_terminate(clixon_handle h)
     if ((x = clicon_conf_xml(h)) != NULL)
         xml_free(x);
     confirmed_commit_free(h);
-    stream_publish_exit();
     /* Delete all plugins, RPC callbacks, and upgrade callbacks */
     clixon_plugin_module_exit(h);
     /* Delete all process-control entries */
@@ -744,13 +743,6 @@ main(int    argc,
                    clicon_configfile(h));
         goto done;
     }
-    /* Publish stream on pubsub channels.
-     * CLICON_STREAM_PUB should be set to URL to where streams are published
-     * and configure should be run with --enable-publish
-     */
-    if (clicon_option_exists(h, "CLICON_STREAM_PUB") &&
-        stream_publish_init() < 0)
-        goto done;
     /* Connect to plugin to get a handle */
     if (xmldb_connect(h) < 0)
         goto done;

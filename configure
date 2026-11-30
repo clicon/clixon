@@ -764,7 +764,6 @@ enable_option_checking
 enable_debug
 with_cligen
 enable_yang_patch
-enable_publish
 with_restconf_netns
 with_restconf
 enable_http1
@@ -1420,8 +1419,6 @@ Optional Features:
   --enable-FEATURE[=ARG]  include FEATURE [ARG=yes]
   --enable-debug          Build with debug symbols, default: no
   --enable-yang-patch     Enable YANG patch, RFC 8072, default: no
-  --enable-publish        Enable publish of notification streams using SSE and
-                          curl
   --disable-http1         Disable http1 for native restconf http/1, ie http/2
                           only
   --disable-nghttp2       Disable nghttp2 for native restconf http/2, ie
@@ -5352,32 +5349,6 @@ then :
 
 fi
 
-
-# Experimental: Curl publish notification stream to eg Nginx nchan.
-# Check whether --enable-publish was given.
-if test ${enable_publish+y}
-then :
-  enableval=$enable_publish;
-	  if test "$enableval" = no; then
-	      ac_enable_publish=no
-	  else
-	      ac_enable_publish=yes
-          fi
-
-else $as_nop
-   ac_enable_publish=no
-fi
-
-if test "$ac_enable_publish" = "yes"; then
-   if test "x${with_libcurl}" = "xno"; then
-      as_fn_error $? "--enable-publish conflicts with --without-libcurl" "$LINENO" 5
-   fi
-
-printf "%s\n" "#define CLIXON_PUBLISH_STREAMS 1" >>confdefs.h
-
-fi
-{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: publish is $ac_enable_publish" >&5
-printf "%s\n" "publish is $ac_enable_publish" >&6; }
 
        for ac_header in cligen/cligen.h
 do :

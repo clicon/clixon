@@ -7,7 +7,6 @@
 # - start/stop subscription
 # - start-time/stop-time in subscription
 # - stream retention time
-# - native vs nchan implementation
 # Focussing on 1-3
 # @see test_restconf_notifications.sh
 
@@ -45,9 +44,6 @@ cat <<EOF > $cfg
   <CLICON_NETCONF_MONITORING>true</CLICON_NETCONF_MONITORING>
 </clixon-config>
 EOF
-
-# For nchan testing add this line to above config
-#   <CLICON_STREAM_PUB>http://localhost/pub</CLICON_STREAM_PUB>
 
 # RFC5277 NETCONF Event Notifications
 # using reportingEntity (rfc5277) not reporting-entity (rfc8040)

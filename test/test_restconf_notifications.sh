@@ -13,7 +13,6 @@
 # - start/stop subscription
 # - start-time/stop-time in subscription
 # - stream retention time
-# - native vs nchan implementation
 # Focussing on 1-3
 # 2a) start sub 8s - expect 2 notifications
 # 2b) start sub 8s - stoptime after 5s - expect 1 notifications
@@ -80,6 +79,7 @@ cat <<EOF > $cfg
   <CLICON_STREAM_DISCOVERY_RFC5277>true</CLICON_STREAM_DISCOVERY_RFC5277>
   <CLICON_STREAM_DISCOVERY_RFC8040>true</CLICON_STREAM_DISCOVERY_RFC8040>
   <CLICON_STREAM_PATH>streams</CLICON_STREAM_PATH>
+  <CLICON_STREAM_URL>$RCPROTO://localhost</CLICON_STREAM_URL>
   <CLICON_STREAM_RETENTION>60</CLICON_STREAM_RETENTION>
 </clixon-config>
 EOF
@@ -89,9 +89,6 @@ cat <<EOF > $cfd/restconf.xml
   $RESTCONFIG
 </clixon-config>
 EOF
-
-# For nchan testing add this line to above config
-#   <CLICON_STREAM_PUB>http://localhost/pub</CLICON_STREAM_PUB>
 
 # RFC5277 NETCONF Event Notifications 
 # using reportingEntity (rfc5277) not reporting-entity (rfc8040)
@@ -245,11 +242,7 @@ fi
 new "wait restconf 1"
 wait_restconf
 
-if [ "${WITH_RESTCONF}" = "fcgi" ]; then
-    location="https://localhost/streams/EXAMPLE"
-else
-    location="$RCPROTO://localhost/streams/EXAMPLE"
-fi
+location="$RCPROTO://localhost/streams/EXAMPLE"
 
 new "netconf event stream discovery RFC8040 Sec 6.2"
 expecteof_netconf "$clixon_netconf -D $DBG -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><get><filter type=\"xpath\" select=\"r:restconf-state/r:streams\" xmlns:r=\"urn:ietf:params:xml:ns:yang:ietf-restconf-monitoring\"/></get></rpc>" "" "<rpc-reply $DEFAULTNS><data><restconf-state xmlns=\"urn:ietf:params:xml:ns:yang:ietf-restconf-monitoring\"><streams><stream><name>EXAMPLE</name><description>Example event stream</description><replay-support>true</replay-support><access><encoding>xml</encoding><location>${location}</location></access></stream></streams></restconf-state></data></rpc-reply>"

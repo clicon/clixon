@@ -53,6 +53,21 @@ module clixon-config {
 
        ***** END LICENSE BLOCK *****";
 
+    revision 2026-10-01 {
+        description
+            "Deprecated:
+                  CLICON_EVENT_SELECT
+             Obsoleted:
+                  CLICON_YANG_SCHEMA_MOUNT_SHARE
+                  CLICON_CLI_EXPAND_LEAFREF
+             Un-obsoleted:
+                  CLICON_STREAM_URL
+             Removed:
+                  CLICON_NETCONF_CREATOR_ATTR
+                  CLICON_DATASTORE_CACHE
+                  CLICON_STREAM_PUB
+             Released in Clixon 8.0";
+    }
     revision 2026-06-01 {
         description
             "Added options:
@@ -378,23 +393,6 @@ module clixon-config {
             }
         }
     }
-    typedef datastore_cache{
-        description
-            "XML configuration, ie running/candididate/ datastore cache behaviour.";
-        type enumeration{
-            enum nocache{
-                description "No cache always work directly with file";
-            }
-            enum cache{
-                description "Use in-memory cache.
-                             Make copies when accessing internally.";
-            }
-            enum cache-zerocopy{
-                description "Use in-memory cache and dont copy.
-                             Fastest but opens up for callbacks changing cache.";
-            }
-        }
-    }
     typedef nacm_mode{
         description
             "Mode of RFC8341 Network Configuration Access Control Model.
@@ -707,7 +705,7 @@ module clixon-config {
                  If so, a new yang-spec is not created, instead the other is used.
                  Only if CLICON_YANG_SCHEMA_MOUNT is enabled
                  Enabled permanently and deprecated when yang domains introduced";
-            status deprecated;
+            status obsolete;
             default true;
         }
         leaf CLICON_YANG_AUGMENT_ACCEPT_BROKEN {
@@ -846,21 +844,6 @@ module clixon-config {
                  Base capability '1' includes switching over to chunked framing as defined in
                  RFC6242 for example.
                  This only applies to the external NETCONF";
-        }
-        leaf CLICON_NETCONF_CREATOR_ATTR {
-            type boolean;
-            default false;
-            description
-                "If set, clixon will accept the 'creator' attribute as defined by the
-                 creator annotation in clixon-lib.
-                 It can be used when several clients (such as a 'service') can create the same object.
-                 If one such client/service is deleted, the object is deleted only if all services
-                 that created the object are deleted.
-                 The clixon controller uses this feature, but could in principle be used by other
-                 applications.
-                 Marked as obsolete in 7.0 since creators attribute replaced by clixon-lib creators
-                 config";
-            status obsolete;
         }
         leaf CLICON_NETCONF_MONITORING {
             type boolean;
@@ -1179,11 +1162,10 @@ module clixon-config {
                  If false, expansion will suggest b (destination ifref values)
                  While setting this value makes sense for adding new values, it makes less sense
                  for deleting.
-                 Deprecated in 7.5,
+                 Obsoleted in 8.0,
                  Instead of 'false', use:
                  label 'leafref-no-refer' or @add:leafref-no-refer in @tree syntax";
-            status deprecated;
-
+            status obsolete;
         }
         leaf CLICON_CLI_OUTPUT_FORMAT {
             type cl:datastore_format;
@@ -1286,17 +1268,6 @@ module clixon-config {
                  Note that you can still handle manual locks using NETCONF lock/unlock";
         }
         /* Datastore XMLDB */
-        leaf CLICON_DATASTORE_CACHE {
-            type datastore_cache;
-            default cache;
-            description
-                "Clixon datastore cache behaviour. There are three values: no cache,
-                 cache with copy, or cache without copy.
-                 Note: 'cache' is default value and supported with regressions etc.
-                 Others are experimental (in Clixon 5.5)
-                 Note that from 7.0 this is OBSOLETED, only datastore_cache is supported";
-            status obsolete;
-        }
         leaf CLICON_XMLDB_DIR {
             type string;
             mandatory true;
@@ -1593,24 +1564,20 @@ module clixon-config {
             type string;
             default "https://localhost";
             description
-                "Stream URL
-                 See RFC 8040 Sec 9.3 location leaf:
+                "Base URL of RFC 8040 stream access location, see RFC 8040 Sec 9.3:
                     Contains a URL that represents the entry point for
                     establishing notification delivery via server-sent events.
+                 The location of stream 'mystream' is:
+                    CLICON_STREAM_URL/CLICON_STREAM_PATH/mystream
                  Example: https://localhost/streams/NETCONF. Note this is the
-                 external URL, not local behind a reverse-proxy.
-                 Note that -s <stream> command-line option to clixon_restconf
-                 should correspond to last path of url (eg 'streams')";
-            status obsolete;
+                 external URL, not local behind a reverse-proxy.";
         }
         leaf CLICON_STREAM_PATH {
             type string;
             default "streams";
             description
-                "Stream path appended to URI to form
-                 stream subscription URL.
-                 Construct an URL for stream 'mystream' as follows:
-                    CLICON_STREAM_PATH/mystream
+                "Stream path appended to CLICON_STREAM_URL to form stream access location:
+                    CLICON_STREAM_URL/CLICON_STREAM_PATH/mystream
                  See also CLICON_RESTCONF_API_ROOT and CLICON_HTTP_DATA_ROOT
                  as alternative base URL:s";
         }
@@ -1621,17 +1588,6 @@ module clixon-config {
             description
                 "Retention for stream replay buffers in seconds, ie how much
                  data to store before dropping. 0 means no retention";
-        }
-        leaf CLICON_STREAM_PUB {
-            type string;
-            description
-                "For stream publish using eg nchan, the base address
-                  to publish to. Example value: http://localhost/pub
-                  Example: stream NETCONF would then be pushed to
-                  http://localhost/pub/NETCONF.
-                  Note this may be a local/provate URL behind reverse-proxy.
-                  If not given, do NOT enable stream publishing using NCHAN.";
-            status obsolete;
         }
         /* Log and debug */
         leaf CLICON_DEBUG{
@@ -1672,8 +1628,9 @@ module clixon-config {
                  If true, use select event handler,
                  The poll event handler allows for more open files and is recommended for
                  the controller
-                 The select event handler is planned to be phased out and eventually made obsolete  along with this option";
+                 The select event handler is planned to be phased out and eventually made obsolete along with this option";
             type boolean;
+            status deprecated;
             default false;
         }
         /* SNMP */

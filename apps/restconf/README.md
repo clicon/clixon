@@ -3,7 +3,6 @@
   * [Native](#native)
   * [Nginx](#nginx)
   * [Streams](#streams)
-  * [Nchan Streams](#nchan)
   * [Debugging](#debugging)
 
 There are two installation instructions: for native and nginx.
@@ -123,10 +122,8 @@ Get the type of a specific interface:
 
 ## Streams
 
-Clixon have two experimental restconf event stream implementations following
-RFC8040 Section 6 using SSE.  One native and one using Nginx
-nchan. The Nchan alternaitve is described in the
-next section.
+Clixon has a restconf event stream implementation following
+RFC8040 Section 6 using SSE.
 
 The [example](../../example/main/README.md) creates an EXAMPLE stream.
 
@@ -169,63 +166,6 @@ You can also specify start and stop time. Start-time enables replay of existing 
 ```
 
 See (stream tests)[../test/test_streams.sh] for more examples.
-
-## Nchan
-
-This is not supported
-
-As an alternative streams implementation, Nginx/Nchan can be used. 
-Nginx uses pub/sub channels and can be configured in a variety of
-ways. The following uses a simple variant with one generic subscription
-channel (streams) and one publication channel (pub).
-
-The advantage with Nchan is the large eco-system around Nginx and Nchan.
-
-Native mode and Nchan mode can co-exist, but the publish URL of Nchan should be different from the streams URL of the native streams.
-
-Nchan mode does not use Clixon retention, since it uses its own replay mechanism.
-
-Download and install nchan, see (https://nchan.io/#install).
-
-Add the following to extend the Nginx configuration file with the following statements (example):
-```
-        location ~ /sub/(\w+)$ {
-            nchan_subscriber;
-            nchan_channel_id $1; #first capture of the location match
-        }
-        location ~ /pub/(\w+)$ {
-            nchan_publisher;
-            nchan_channel_id $1; #first capture of the location match
-        }        
-```
-
-Configure clixon with `--enable-publish` which enables curl code for
-publishing streams to nchan.
-
-You also need to configure CLICON_STREAM_PUB to enable pushing notifications to Nginx/Nchan. Example:
-```
-<CLICON_STREAM_PUB>http://localhost/pub</CLICON_STREAM_PUB>
-```
-Clicon will then publish events from stream EXAMPLE to `http://localhost/pub/EXAMPLE
-
-Access the event stream EXAMPLE using curl:
-```
-   curl -H "Accept: text/event-stream" -s -X GET http://localhost/streams/EXAMPLE
-: hi
-
-id: 1541344320:0
-data: <notification xmlns="urn:ietf:params:xml:ns:netconf:notification:1.0"><eventTime>2018-11-04T15:12:00.435769</eventTime><event><event-class>fault</event-class><reportingEntity><card>Ethernet0</card></reportingEntity><severity>major</severity></event></notification>
-
-id: 1541344325:0
-data: <notification xmlns="urn:ietf:params:xml:ns:netconf:notification:1.0"><eventTime>2018-11-04T15:12:05.446425</eventTime><event><event-class>fault</event-class><reportingEntity><card>Ethernet0</card></reportingEntity><severity>major</severity></event></notification>
-
-```
-Note that the SSE stream output is different than for native streams, and that `Last-Event-Id` is used for replay:
-```
-curl -H "Accept: text/event-stream" -H "Last-Event-ID: 1539961709:0" -s -X GET http://localhost/streams/EXAMPLE
-```
-
-See (https://nchan.io/#eventsource) on more info on how to access an SSE sub endpoint.
 
 ## Debugging
 
