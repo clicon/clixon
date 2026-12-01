@@ -814,7 +814,7 @@ xml_dump(FILE  *f,
  * @param[in]     level    Indentation level for prettyprint
  * @param[in]     pretty   Insert \n and spaces to make the xml more readable.
  * @param[in]     prefix   Add string to beginning of each line (if pretty)
- * @param[in]     depth    Limit levels of child resources: -1 is all, 0 is none, 1 is node itself
+ * @param[in]     depth    Limit levels of child resources: -1 is all, 0 is none, 1 node itself (see note)
  * @param[in]     cli_aware How to handle autocli extensions: 0: ignore 1: follow
  * @param[in]     wdef     With-defaults parameter, default is WITHDEFAULTS_REPORT_ALL
  * @retval        0        OK
@@ -825,6 +825,8 @@ xml_dump(FILE  *f,
  * - WITHDEFAULTS_EXPLICIT          - remove defaults and no-presence
  * - WITHDEFAULTS_REPORT_ALL_TAGGED
  * @see xml2file_recurse  same with FILE
+ * @note depth is a countdown from the print root, but a sentinel value <= -2 is used to
+ *       indicate "unlimited until target" for union xpath matches.
  */
 static int
 xml2cbuf_recurse(cbuf             *cb,
@@ -848,7 +850,11 @@ xml2cbuf_recurse(cbuf             *cb,
     int        tag = 0;
     int        ix;
     int        ret;
+    int32_t    child_depth;
 
+    /* Sentinel value <= -2 is used to indicate "unlimited until target" for union xpath matches. */
+    if (depth <= -2 && xml_flag(x, XML_FLAG_MARK))
+        depth = -depth - 2;
     if (depth == 0)
         goto ok;
     if ((y = xml_spec(x)) != NULL){
@@ -934,6 +940,9 @@ xml2cbuf_recurse(cbuf             *cb,
                     goto done;
             }
 #endif
+            /* Sentinel (depth <= -2) survives unchanged until a marked target
+             * node decodes it above; only then does a normal countdown start. */
+            child_depth = (depth <= -2) ? depth : depth - 1;
             ix = 0;
             while ((xc = xml_child_iter(x, &ix, -1)) != NULL)
                 if (xml_type(xc) != CX_ATTR){
@@ -952,7 +961,7 @@ xml2cbuf_recurse(cbuf             *cb,
                             xa = xml_find_type(xc, IETF_NETCONF_WITH_DEFAULTS_ATTR_PREFIX, IETF_NETCONF_WITH_DEFAULTS_ATTR_NAMESPACE, CX_ATTR);
                         }
                     }
-                    if (xml2cbuf_recurse(cb, xc, level+1, pretty, prefix, depth-1, cli_aware, wdef) < 0)
+                    if (xml2cbuf_recurse(cb, xc, level+1, pretty, prefix, child_depth, cli_aware, wdef) < 0)
                         goto done;
                     if (xa){
                         if (xml_purge(xa) < 0)

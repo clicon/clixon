@@ -24,6 +24,7 @@ Expected: January 2027
 
 ### Features
 
+* Extended NETTCONF (non-standard) depth support with multiple matches (eg XPath union)
 * Sanity check YANG leaf default values
 * Added server-side timeout for notifications to protect against slow, suspended or orphaned subscribers
   * See [An idle clixon_cli session eventually blocks clixon_backend indefinitely](https://github.com/clicon/clixon-controller/issues/269)
