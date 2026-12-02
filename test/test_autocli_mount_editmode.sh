@@ -142,6 +142,14 @@ EOF
 new "edit mode inside mount-point; show"
 expectpart "$(cat $fin | $CLI 2>&1)" 0 "<name1>x1</name1>" "<value1>vx1</value1>" --not-- "vy1" "unknown-element"
 
+cat <<EOF > $fin
+edit top mylist x root mount1 mylist1 x1
+up
+show configuration
+EOF
+new "up inside mount-point keeps the mount-point prefix; show"
+expectpart "$(cat $fin | $CLI 2>&1)" 0 "<name1>x1</name1>" --not-- "vy1" "unknown-element"
+
 if [ $BE -ne 0 ]; then
     new "Kill backend"
     # Check if premature kill

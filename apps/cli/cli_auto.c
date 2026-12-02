@@ -98,6 +98,32 @@ co2apipath(cg_obj *co)
     return cv_string_get(cv);
 }
 
+/*! Get the mount-point argument of the callback of a cligen object, if any
+ *
+ * Generated callbacks of nodes in a mounted yang-spec have the mount-point, on the form
+ * mtpoint:<domain>:<spec>, as second argument, after the api-path format
+ * @param[in]  co  CLIgen object
+ * @retval     str Mount-point string, to be decoded with mtpoint_decode(). Not a copy
+ * @retval     NULL No second argument
+ */
+static char *
+co2mtpoint(cg_obj *co)
+{
+    cg_callback *cb;
+    cvec        *cvv;
+    cg_var      *cv;
+
+    if (co == NULL)
+        return NULL;
+    if ((cb = co->co_callbacks) == NULL)
+        return NULL;
+    if ((cvv = cb->cc_cvec) == NULL)
+        return NULL;
+    if ((cv = cvec_i(cvv, 1)) == NULL)
+        return NULL;
+    return cv_string_get(cv);
+}
+
 /*! Enter a CLI edit mode
  *
  * @param[in]  h    CLICON handle
@@ -266,7 +292,6 @@ cli_auto_up(clixon_handle h,
     yang_stmt *yspec0;
     char            *mtdomain = NULL;
     char            *mtspec = NULL;
-    char    *mtpoint = "";
 
     if (cvec_len(argv) != 1){
         clixon_err(OE_PLUGIN, EINVAL, "Usage: %s(<treename>)", __func__);
@@ -327,8 +352,7 @@ cli_auto_up(clixon_handle h,
         cv = cvec_i(cvv0, i);
         cvec_append_var(cvv1, cv);
     }
-    (void)clicon_data_get(h, "cli-edit-mtpoint", &mtpoint);
-    if (mtpoint_decode(mtpoint, ":", &mtdomain, &mtspec) < 0)
+    if (mtpoint_decode(co2mtpoint(co1), ":", &mtdomain, &mtspec) < 0)
         goto done;
     if (mtdomain){
         if (mtpoint_paths(h, yspec0, mtdomain, mtspec, api_path_fmt1, &api_path_fmt2) < 0)
