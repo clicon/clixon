@@ -137,7 +137,7 @@ filter_xpath_again(clixon_handle h,
  * @param[in]  xpath    XPath point to object to get
  * @param[in]  nsc      Namespace context of xpath
  * @param[in]  username User name for NACM access
- * @param[in]  depth    Nr of levels to print relative to the target resource, -1 is all, 0 is none
+ * @param[in]  depth    Nr of levels to print relative to target resource, -1 is all, 0 is none, see note
  * @param[in]  xvec     Vector of xpath-matched target node(s) in xret
  * @param[in]  xlen     Length of xvec
  * @param[in]  wdef     With-defaults parameter
@@ -186,6 +186,9 @@ get_nacm_and_reply(clixon_handle     h,
         if (xml_name_set(xret, NETCONF_OUTPUT_DATA) < 0)
             goto done;
         if (depth > 0){
+            /* Defensively clear stray marks from elsewhere, using depth is a narrow usecase */
+            if (xml_apply(xret, CX_ELMNT, (xml_applyfn_t*)xml_flag_reset, (void*)XML_FLAG_MARK) < 0)
+                goto done;
             for (i = 0; i < xlen; i++)
                 xml_flag_set(xvec[i], XML_FLAG_MARK);
             d = -(depth+2);

@@ -942,7 +942,7 @@ xml2cbuf_recurse(cbuf             *cb,
 #endif
             /* Sentinel (depth <= -2) survives unchanged until a marked target
              * node decodes it above; only then does a normal countdown start. */
-            child_depth = (depth <= -2) ? depth : depth - 1;
+            child_depth = (depth < 0) ? depth : depth - 1;
             ix = 0;
             while ((xc = xml_child_iter(x, &ix, -1)) != NULL)
                 if (xml_type(xc) != CX_ATTR){
