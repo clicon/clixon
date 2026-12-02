@@ -351,9 +351,12 @@ cli_auto_up(clixon_handle h,
     /* Store this as edit-mode */
     clicon_data_set(h, "cli-edit-mode", api_path);
     clicon_data_cvec_set(h, "cli-edit-cvv", cvv1);
+    cvv1 = NULL; /* now owned by the clicon data */
  ok:
     retval = 0;
  done:
+    if (cvv1)
+        cvec_free(cvv1);
     if (mtdomain)
         free(mtdomain);
     if (mtspec)
