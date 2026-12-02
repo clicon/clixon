@@ -37,8 +37,6 @@
  *   cli-edit-mode - This is the api-path of the current cli mode in the loaded yang context
  *   cli-edit-cvv  - These are the assigned cligen list of variables with values at the edit-mode
  *   cli-edit-filter - Label filters for this mode
- *   cli-edit-mtdomain - If edit modes are used, which mountpoint domain to use if any
- *   cli-edit-mtspec - If edit modes are used, which mountpoint spec to use if any
  */
 
 #ifdef HAVE_CONFIG_H
@@ -221,19 +219,6 @@ cli_auto_edit(clixon_handle h,
     /* Store this as edit-mode */
     if (clicon_data_set(h, "cli-edit-mode", api_path) < 0)
         goto done;
-    if (mtdomain){
-        char *str;
-        str = NULL;
-        if (clicon_data_get(h, "cli-edit-mtdomain", &str) == 0 && str != NULL)
-            free(str);
-        if (clicon_data_set(h, "cli-edit-mtdomain", mtdomain) < 0)
-            goto done;
-        str = NULL;
-        if (clicon_data_get(h, "cli-edit-mtspec", &str) == 0 && str != NULL)
-            free(str);
-        if (clicon_data_set(h, "cli-edit-mtspec", mtspec) < 0)
-            goto done;
-    }
     if (clicon_data_cvec_set(h, "cli-edit-cvv", cvv2) < 0)
         goto done;
     if (co->co_filter){
@@ -332,8 +317,6 @@ cli_auto_up(clixon_handle h,
         clicon_data_set(h, "cli-edit-mode", "");
         clicon_data_cvec_del(h, "cli-edit-cvv");
         clicon_data_cvec_del(h, "cli-edit-filter");
-        clicon_data_set(h, "cli-edit-mtdomain", "");
-        clicon_data_set(h, "cli-edit-mtspec", "");
         goto ok;
     }
     /* get before and after api-path-fmt (as generated from yang) */
@@ -413,8 +396,6 @@ cli_auto_top(clixon_handle h,
     clicon_data_set(h, "cli-edit-mode", "");
     clicon_data_cvec_del(h, "cli-edit-cvv");
     clicon_data_cvec_del(h, "cli-edit-filter");
-    clicon_data_set(h, "cli-edit-mtdomain", "");
-    clicon_data_set(h, "cli-edit-mtspec", "");
     retval = 0;
  done:
     return retval;

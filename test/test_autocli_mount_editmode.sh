@@ -150,6 +150,16 @@ EOF
 new "up inside mount-point keeps the mount-point prefix; show"
 expectpart "$(cat $fin | $CLI 2>&1)" 0 "<name1>x1</name1>" --not-- "vy1" "unknown-element"
 
+# Entering an edit mode inside a mount-point twice in a session used to abort with double free
+cat <<EOF > $fin
+edit top mylist x root mount1
+top
+edit top mylist x root mount1
+show configuration
+EOF
+new "edit inside mount-point, top, edit again; show"
+expectpart "$(cat $fin | $CLI 2>&1)" 0 "<name1>x1</name1>" --not-- "vy1" "double free" "corruption"
+
 if [ $BE -ne 0 ]; then
     new "Kill backend"
     # Check if premature kill
