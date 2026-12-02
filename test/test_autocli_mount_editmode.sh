@@ -160,6 +160,24 @@ EOF
 new "edit inside mount-point, top, edit again; show"
 expectpart "$(cat $fin | $CLI 2>&1)" 0 "<name1>x1</name1>" --not-- "vy1" "double free" "corruption"
 
+# up from the top of the mounted yang-spec moves to the mount-point, and then to its parent
+cat <<EOF > $fin
+edit top mylist x root mount1
+up
+show configuration
+EOF
+new "up from the top of a mounted yang-spec; show is at the mount-point"
+expectpart "$(cat $fin | $CLI 2>&1)" 0 '<mount1 xmlns="urn:example:mount1">' "<name1>x1</name1>" --not-- '<top xmlns="urn:example:clixon">' "vy1"
+
+cat <<EOF > $fin
+edit top mylist x root mount1
+up
+up
+show configuration
+EOF
+new "up twice from the top of a mounted yang-spec; show is at the list entry"
+expectpart "$(cat $fin | $CLI 2>&1)" 0 "<name>x</name>" "<root>" --not-- '<top xmlns="urn:example:clixon">' "vy1"
+
 if [ $BE -ne 0 ]; then
     new "Kill backend"
     # Check if premature kill

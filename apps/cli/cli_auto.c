@@ -122,6 +122,36 @@ co2mtpoint(cg_obj *co)
     return cv_string_get(cv);
 }
 
+/*! Find a command object with a given api-path format in a parse-tree
+ *
+ * The api-path format is the first argument of the callback of the object, see co2apipath()
+ * @param[in]  pt            CLIgen parse-tree to search
+ * @param[in]  api_path_fmt  Api-path format
+ * @retval     co            CLIgen command object
+ * @retval     NULL          Not found
+ */
+static cg_obj *
+co_find_apipath(parse_tree *pt,
+                const char *api_path_fmt)
+{
+    cg_obj *co;
+    cg_obj *coc;
+    char   *fmt;
+    int     i;
+
+    for (i = 0; i < pt_len_get(pt); i++){
+        if ((co = pt_vec_i_get(pt, i)) == NULL)
+            continue;
+        if (co->co_type == CO_COMMAND &&
+            (fmt = co2apipath(co)) != NULL &&
+            strcmp(fmt, api_path_fmt) == 0)
+            return co;
+        if ((coc = co_find_apipath(co_pt_get(co), api_path_fmt)) != NULL)
+            return coc;
+    }
+    return NULL;
+}
+
 /*! Enter a CLI edit mode
  *
  * @param[in]  h    CLICON handle
@@ -277,6 +307,9 @@ cli_auto_up(clixon_handle h,
     yang_stmt *yspec0;
     char            *mtdomain = NULL;
     char            *mtspec = NULL;
+    char            *api_path_fmt_mt = NULL; /* api-path format of the mount-point */
+    int              leave_mount = 0;
+    int              keep;
 
     if (cvec_len(argv) != 1){
         clixon_err(OE_PLUGIN, EINVAL, "Usage: %s(<treename>)", __func__);
@@ -312,6 +345,22 @@ cli_auto_up(clixon_handle h,
             }
         }
     }
+    /* Up from the top of a mounted yang-spec: co_up() cannot be used since the mounted tree is a
+     * separate parse-tree. The parent is the mount-point in the tree it is mounted in */
+    if (co1 == NULL){
+        if (mtpoint_decode(co2mtpoint(co0), ":", &mtdomain, &mtspec) < 0)
+            goto done;
+        if (mtdomain){
+            if (mtpoint_paths(h, yspec0, mtdomain, mtspec, "", &api_path_fmt_mt) < 0)
+                goto done;
+            if ((co1 = co_find_apipath(cligen_ph_parsetree_get(ph), api_path_fmt_mt)) != NULL)
+                leave_mount = 1;
+            free(mtdomain);
+            mtdomain = NULL;
+            free(mtspec);
+            mtspec = NULL;
+        }
+    }
     cligen_ph_workpoint_set(ph, co1);
     if (co1 == NULL){
         clicon_data_set(h, "cli-edit-mode", "");
@@ -322,16 +371,27 @@ cli_auto_up(clixon_handle h,
     /* get before and after api-path-fmt (as generated from yang) */
     api_path_fmt0 = co2apipath(co0);
     api_path_fmt1 = co2apipath(co1);
-    assert(strlen(api_path_fmt0) > strlen(api_path_fmt1));
-    /* Find diff of 0 and 1 (how many variables differ?) and trunc cvv0 by that amount */
     cvv0 = clicon_data_cvec_get(h, "cli-edit-cvv");
-    j=0; /* count diffs */
-    len = strlen(api_path_fmt0);
-    for (i=strlen(api_path_fmt1); i<len; i++)
-        if (api_path_fmt0[i] == '%')
-            j++;
+    if (leave_mount){
+        /* api_path_fmt0 is relative to the mounted yang-spec: keep the variables of the mount-point
+         * and the first element of cvv0, which is the command string */
+        keep = 1;
+        for (i=0; api_path_fmt1[i] != '\0'; i++)
+            if (api_path_fmt1[i] == '%')
+                keep++;
+    }
+    else{
+        assert(strlen(api_path_fmt0) > strlen(api_path_fmt1));
+        /* Find diff of 0 and 1 (how many variables differ?) and trunc cvv0 by that amount */
+        j=0; /* count diffs */
+        len = strlen(api_path_fmt0);
+        for (i=strlen(api_path_fmt1); i<len; i++)
+            if (api_path_fmt0[i] == '%')
+                j++;
+        keep = cvec_len(cvv0)-j;
+    }
     cvv1 = cvec_new(0);
-    for (i=0; i<cvec_len(cvv0)-j; i++){
+    for (i=0; i<keep && i<cvec_len(cvv0); i++){
         cv = cvec_i(cvv0, i);
         cvec_append_var(cvv1, cv);
     }
@@ -361,6 +421,8 @@ cli_auto_up(clixon_handle h,
         free(mtdomain);
     if (mtspec)
         free(mtspec);
+    if (api_path_fmt_mt)
+        free(api_path_fmt_mt);
     if (api_path_fmt2)
         free(api_path_fmt2);
     if (api_path)
