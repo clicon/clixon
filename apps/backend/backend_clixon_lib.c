@@ -1013,14 +1013,14 @@ from_client_config_path_info(clixon_handle h,
         if ((ret = api_path2xml(api_path0, yspec0, xtop, YC_DATANODE, strict, &xbot, &ybot, &xerr)) < 0)
             goto done;
         if (ret == 0){
-            if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 1, 0, WITHDEFAULTS_EXPLICIT) < 0)
+            if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 0, 0, WITHDEFAULTS_EXPLICIT) < 0)
                 goto done;
             goto ok;
         }
         if ((ret = api_path2xpath(api_path0, yspec0, &xpath1, &nsc1, &xerr)) < 0) // XXX
             goto done;
         if (ret == 0){
-            if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 1, 0, WITHDEFAULTS_EXPLICIT) < 0)
+            if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 0, 0, WITHDEFAULTS_EXPLICIT) < 0)
                 goto done;
             goto ok;
         }
@@ -1049,7 +1049,7 @@ from_client_config_path_info(clixon_handle h,
         if ((ret = xpath2xml(xpath0, nsc0, xtop, yspec0, create, &xbot, &ybot, &xerr)) < 0)
             goto done;
         if (ret == 0){
-            if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 1, 0, WITHDEFAULTS_EXPLICIT) < 0)
+            if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 0, 0, WITHDEFAULTS_EXPLICIT) < 0)
                 goto done;
             goto ok;
         }
@@ -1058,7 +1058,7 @@ from_client_config_path_info(clixon_handle h,
             // goto done;
         }
         if (ret == 0){
-            if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 1, 0, WITHDEFAULTS_EXPLICIT) < 0)
+            if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 0, 0, WITHDEFAULTS_EXPLICIT) < 0)
                 goto done;
             goto ok;
         }
@@ -1266,7 +1266,7 @@ from_client_translate_format(clixon_handle h,
         if ((ret = xml_bind_yang(h, xdata, YB_MODULE, yspec0, 0, &xerr)) < 0)
             goto done;
         if (ret == 0){
-            if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 1, 0, WITHDEFAULTS_EXPLICIT) < 0)
+            if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 0, 0, WITHDEFAULTS_EXPLICIT) < 0)
                 goto done;
             goto ok;
         }
