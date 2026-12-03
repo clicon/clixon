@@ -5,6 +5,7 @@
 # 1. When no mount-point exists in the datastore
 # 2. When another mount-point with other YANG modules is already mounted. The yang-spec of the
 #    specific mount-point must be used, not the one of the already mounted mount-point.
+# 3. The same for the xpath form of config-path-info, also when both mount-points are mounted.
 # Two mount-points are used, named as the revision they mount: 2023-01-01 and 2024-01-01.
 # The backend is started with -R which makes it use the key of the list enclosing the
 # mount-point as revision in the mounted yang-library.
@@ -150,6 +151,22 @@ expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS>
 
 new "netconf config-path-info api-path below not mounted mount-point 2024-01-01 using extra container"
 expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><api-path>$MNT1/clixon-mount0:extra/value</api-path></config-path-info></rpc>" "<api-path xmlns=\"http://clicon.org/lib\">/clixon-example:top/mylist=2024-01-01/mnt/clixon-mount0:extra/value</api-path>"
+
+new "netconf config-path-info xpath below not mounted mount-point 2024-01-01 using extra container, api-path in reply"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><xpath>$XMNT1/m0:extra/m0:value</xpath>$NSC</config-path-info></rpc>" "<api-path xmlns=\"http://clicon.org/lib\">/clixon-example:top/mylist=2024-01-01/mnt/clixon-mount0:extra/value</api-path>"
+
+new "Add mount-point 2024-01-01 as well"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><edit-config><target><candidate/></target><config><top xmlns=\"urn:example:clixon\"><mylist><name>2024-01-01</name><mnt/></mylist></top></config></edit-config></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+new "netconf commit"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><commit/></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+# Both mounted: the yang-spec of the first mounted mount-point must not be used for the second
+new "netconf config-path-info xpath below mounted mount-point 2024-01-01 using extra container"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><xpath>$XMNT1/m0:extra/m0:value</xpath>$NSC</config-path-info></rpc>" "<api-path xmlns=\"http://clicon.org/lib\">/clixon-example:top/mylist=2024-01-01/mnt/clixon-mount0:extra/value</api-path>"
+
+new "netconf config-path-info xpath below mounted mount-point 2023-01-01"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><xpath>$XMNT0/m0:mymount0/m0:mylist0[m0:name0='a']</xpath>$NSC</config-path-info></rpc>" "<api-path xmlns=\"http://clicon.org/lib\">/clixon-example:top/mylist=2023-01-01/mnt/clixon-mount0:mymount0/mylist0=a</api-path>"
 
 if [ $BE -ne 0 ]; then
     new "Kill backend"

@@ -1097,21 +1097,26 @@ from_client_config_path_info(clixon_handle h,
                 goto done;
             }
         }
-        if ((ret = xpath2xml(xpath0, nsc0, xtop, yspec0, create, &xbot, &ybot, &xerr)) < 0)
+        if ((ret = xpath2xml_mnt(xpath0, nsc0, xtop, yspec0, create,
+                                 h, config_path_info_mount_cb, &xbot, &ybot, &xerr)) < 0)
             goto done;
         if (ret == 0){
             if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 0, 0, WITHDEFAULTS_EXPLICIT) < 0)
                 goto done;
             goto ok;
         }
-        if ((ret = xpath2api_path(xpath0, nsc0, yspec0, &api_path1, &xerr)) < 0){
-            ; /* OK to fail create api-path from some xpaths, but could be nicer with a ret=0 */
-            // goto done;
+        /* Get api-path from the tree built above, which uses the yang-spec of the specific
+         * mount-point */
+        if ((cbapipath = cbuf_new()) == NULL){
+            clixon_err(OE_UNIX, errno, "cbuf_new");
+            goto done;
         }
-        if (ret == 0){
-            if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 0, 0, WITHDEFAULTS_EXPLICIT) < 0)
+        /* It is OK to fail to create an api-path from some xpaths, it is then left out */
+        if (xml2api_path(xbot, 0x0, cbapipath) == 0){
+            if ((api_path1 = strdup(cbuf_get(cbapipath))) == NULL){
+                clixon_err(OE_UNIX, errno, "strdup");
                 goto done;
-            goto ok;
+            }
         }
         if (xpath2canonical(xpath0, nsc0, yspec0, &xpath1, &nsc1, NULL) < 0)
             goto done;
