@@ -115,6 +115,35 @@ module $APPNAME{
       }
     }
   }
+  container c4{
+    presence true;
+    description "The list is the last child, nothing follows it";
+    leaf z {
+      type string;
+    }
+    list a1{
+      key k;
+      leaf k {
+        type string;
+      }
+      min-elements 2;
+      max-elements 2;
+    }
+  }
+  container c5{
+    description "As c4, but non-presence: min/max is also checked by edit-config";
+    leaf z {
+      type string;
+    }
+    list a1{
+      key k;
+      leaf k {
+        type string;
+      }
+      min-elements 2;
+      max-elements 2;
+    }
+  }
 }
 EOF
 
@@ -289,6 +318,37 @@ expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS 
 
 new "validate expect OK"
 expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><validate><source><candidate/></source></validate></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+new "netconf discard-changes"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><discard-changes/></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+# The list is the last child of the container: min/max must still be checked
+new "minmax last list: too few"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><edit-config><target><candidate/></target><default-operation>replace</default-operation><config><c4 xmlns=\"urn:example:clixon\"><z>x</z><a1><k>0</k></a1></c4></config></edit-config></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+new "minmax last list: validate should fail, too few"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><validate><source><candidate/></source></validate></rpc>" "" "<rpc-reply $DEFAULTNS><rpc-error><error-type>protocol</error-type><error-tag>operation-failed</error-tag><error-app-tag>too-few-elements</error-app-tag><error-severity>error</error-severity><error-path>/c4/a1</error-path></rpc-error></rpc-reply>"
+
+new "minmax last list: too many"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><edit-config><target><candidate/></target><default-operation>replace</default-operation><config><c4 xmlns=\"urn:example:clixon\"><z>x</z><a1><k>0</k></a1><a1><k>1</k></a1><a1><k>2</k></a1></c4></config></edit-config></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+new "minmax last list: validate should fail, too many"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><validate><source><candidate/></source></validate></rpc>" "" "<rpc-reply $DEFAULTNS><rpc-error><error-type>protocol</error-type><error-tag>operation-failed</error-tag><error-app-tag>too-many-elements</error-app-tag><error-severity>error</error-severity><error-path>/c4/a1</error-path></rpc-error></rpc-reply>"
+
+new "minmax last list: just right"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><edit-config><target><candidate/></target><default-operation>replace</default-operation><config><c4 xmlns=\"urn:example:clixon\"><z>x</z><a1><k>0</k></a1><a1><k>1</k></a1></c4></config></edit-config></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+new "minmax last list: validate expect OK"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><validate><source><candidate/></source></validate></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+new "minmax last list, non-presence container: edit-config too few should fail"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><edit-config><target><candidate/></target><default-operation>replace</default-operation><config><c5 xmlns=\"urn:example:clixon\"><z>x</z><a1><k>0</k></a1></c5></config></edit-config></rpc>" "" "<rpc-reply $DEFAULTNS><rpc-error><error-type>protocol</error-type><error-tag>operation-failed</error-tag><error-app-tag>too-few-elements</error-app-tag><error-severity>error</error-severity><error-path>/rpc/edit-config/config/c5/a1</error-path></rpc-error></rpc-reply>"
+
+new "minmax last list, non-presence container: edit-config too many should fail"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><edit-config><target><candidate/></target><default-operation>replace</default-operation><config><c5 xmlns=\"urn:example:clixon\"><z>x</z><a1><k>0</k></a1><a1><k>1</k></a1><a1><k>2</k></a1></c5></config></edit-config></rpc>" "" "<rpc-reply $DEFAULTNS><rpc-error><error-type>protocol</error-type><error-tag>operation-failed</error-tag><error-app-tag>too-many-elements</error-app-tag><error-severity>error</error-severity><error-path>/rpc/edit-config/config/c5/a1</error-path></rpc-error></rpc-reply>"
+
+new "minmax last list, non-presence container: edit-config just right"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><edit-config><target><candidate/></target><default-operation>replace</default-operation><config><c5 xmlns=\"urn:example:clixon\"><z>x</z><a1><k>0</k></a1><a1><k>1</k></a1></c5></config></edit-config></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
 
 if [ $BE -ne 0 ]; then
     new "Kill backend"
