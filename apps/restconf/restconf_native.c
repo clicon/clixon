@@ -268,7 +268,7 @@ ssl_x509_name_oneline(SSL   *ssl,
     int        retval = -1;
     char      *p = NULL;
     X509      *cert = NULL;
-    X509_NAME *name;
+    const X509_NAME *name;
 
     if (ssl == NULL || oneline == NULL) {
         clixon_err(OE_RESTCONF, EINVAL, "ssl or cn is NULL");
