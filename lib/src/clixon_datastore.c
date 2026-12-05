@@ -198,7 +198,6 @@ xmldb_cache_get(db_elmnt *de)
 int
 xmldb_cache_set(db_elmnt *de,
                 cxobj    *xml)
-
 {
     de->de_xml = xml;
     return 0;
@@ -307,11 +306,31 @@ xmldb_cache_status_get(db_elmnt *de)
  * @retval     0       OK
  */
 int
-xmldb_cache_status_set(db_elmnt              *de,
+xmldb_cache_status_set(db_elmnt               *de,
                        enum xmldb_cache_status status)
 {
     de->de_cache_status = status;
     return 0;
+}
+
+/*! Check if a database file should exist based on the dbxml cache status
+ *
+ * @param[in]  h    Clixon handle
+ * @param[in]  db   Database name (eg "running")
+ * @retval     1    Should have file or dont know
+ * @retval     0    In-memory only, no file
+ */
+static int
+xmldb_should_have_file(clixon_handle h,
+                       const char   *db)
+{
+    db_elmnt *de;
+
+    if ((de = xmldb_find(h, db)) != NULL &&
+        xmldb_cache_status_get(de) == XMLDB_CACHE_INMEM)
+        return 0;
+    else
+        return 1;
 }
 
 /*! Create new xmldb object
@@ -326,9 +345,9 @@ db_elmnt *
 xmldb_new(clixon_handle h,
           const char   *db)
 {
-    db_elmnt                *de = NULL;
-    db_elmnt                *de_old = NULL;
-    enum xmldb_cache_status  cache_status = XMLDB_CACHE_FILE_INMEM;
+    db_elmnt               *de = NULL;
+    db_elmnt               *de_old = NULL;
+    enum xmldb_cache_status cache_status = XMLDB_CACHE_FILE_INMEM;
 
     clixon_debug(CLIXON_DBG_DATASTORE, "New: %s", db);
     /* Preserve cache_status from any existing entry (set by xmldb_connect) */
@@ -514,14 +533,14 @@ xmldb_db2subdir(clixon_handle h,
 int
 xmldb_connect(clixon_handle h)
 {
-    int                      retval = -1;
-    cxobj                   *xconf;
-    cxobj                   *xe = NULL;
-    char                    *name;
-    char                    *statusstr;
-    db_elmnt                *de;
-    enum xmldb_cache_status  status;
-    int                      ix = 0;
+    int                     retval = -1;
+    cxobj                  *xconf;
+    cxobj                  *xe = NULL;
+    char                   *name;
+    char                   *statusstr;
+    db_elmnt               *de;
+    enum xmldb_cache_status status;
+    int                     ix = 0;
 
     if ((xconf = clicon_conf_xml(h)) == NULL)
         goto ok;
@@ -794,8 +813,8 @@ xmldb_copy(clixon_handle h,
            const char   *from,
            const char   *to)
 {
-    db_elmnt   *de1;
-    db_elmnt   *de2;
+    db_elmnt *de1;
+    db_elmnt *de2;
 
     clixon_debug(CLIXON_DBG_DATASTORE, "copy %s to %s", from, to);
     if ((de1 = xmldb_find(h, from)) == NULL)
@@ -898,7 +917,7 @@ uint32_t
 xmldb_islocked(clixon_handle h,
                const char   *db)
 {
-    db_elmnt  *de;
+    db_elmnt *de;
 
     if ((de = xmldb_find(h, db)) == NULL)
         return 0;
@@ -918,7 +937,7 @@ xmldb_lock_timestamp(clixon_handle   h,
                      const char     *db,
                      struct timeval *tv)
 {
-    db_elmnt  *de;
+    db_elmnt *de;
 
     if ((de = xmldb_find(h, db)) == NULL)
         return -1;
@@ -942,12 +961,9 @@ xmldb_exists(clixon_handle h,
     int         retval = -1;
     char       *filename = NULL;
     struct stat sb;
-    db_elmnt   *de;
 
     clixon_debug(CLIXON_DBG_DATASTORE | CLIXON_DBG_DETAIL, "%s", db);
-    /* INMEM datastores have no file; treat as existing if entry is registered */
-    if ((de = xmldb_find(h, db)) != NULL &&
-        xmldb_cache_status_get(de) == XMLDB_CACHE_INMEM){
+    if (xmldb_should_have_file(h, db) == 0){
         retval = 1;
         goto done;
     }
@@ -1011,11 +1027,11 @@ int
 xmldb_delete(clixon_handle h,
              const char   *db)
 {
-    int            retval = -1;
-    char          *filename = NULL;
-    char          *subdir = NULL;
-    db_elmnt      *de;
-    int            del = 0;
+    int       retval = -1;
+    char     *filename = NULL;
+    char     *subdir = NULL;
+    db_elmnt *de;
+    int       del = 0;
 
     clixon_debug(CLIXON_DBG_DATASTORE | CLIXON_DBG_DETAIL, "%s", db);
     if (xmldb_clear(h, db) < 0)
@@ -1129,11 +1145,11 @@ int
 xmldb_create(clixon_handle h,
              const char   *db)
 {
-    int         retval = -1;
-    char       *filename = NULL;
-    int         fd = -1;
-    db_elmnt   *de = NULL;
-    cxobj      *xt = NULL;
+    int       retval = -1;
+    char     *filename = NULL;
+    int       fd = -1;
+    db_elmnt *de = NULL;
+    cxobj    *xt = NULL;
 
     clixon_debug(CLIXON_DBG_DATASTORE | CLIXON_DBG_DETAIL, "%s", db);
     if ((de = xmldb_find(h, db)) != NULL){
@@ -1142,8 +1158,7 @@ xmldb_create(clixon_handle h,
             de->de_xml = NULL;
         }
     }
-    /* INMEM datastores have no backing file */
-    if (de != NULL && xmldb_cache_status_get(de) == XMLDB_CACHE_INMEM){
+    if (xmldb_should_have_file(h, db) == 0){
         retval = 0;
         goto done;
     }
@@ -1235,10 +1250,10 @@ xmldb_rename(clixon_handle h,
              const char    *newdb,
              const char    *suffix)
 {
-    int    retval = -1;
-    char  *old = NULL;
-    char  *fname = NULL;
-    cbuf  *cb = NULL;
+    int   retval = -1;
+    char *old = NULL;
+    char *fname = NULL;
+    cbuf *cb = NULL;
 
     if ((xmldb_db2file(h, db, &old)) < 0)
         goto done;
@@ -1360,15 +1375,18 @@ xmldb_drop_priv(clixon_handle h,
                 uid_t         uid,
                 gid_t         gid)
 {
-    int         retval = -1;
-    char       *filename = NULL;
+    int   retval = -1;
+    char *filename = NULL;
 
+    if (xmldb_should_have_file(h, db) == 0)
+        goto ok;
     if (xmldb_db2file(h, db, &filename) < 0)
         goto done;
     if (chown(filename, uid, gid) < 0){
         clixon_err(OE_UNIX, errno, "chown %s", filename);
         goto done;
     }
+ ok:
     retval = 0;
  done:
     if (filename)

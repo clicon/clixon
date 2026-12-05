@@ -432,6 +432,8 @@ api_data_write(clixon_handle  h,
             nr++;
             xdata = xc;
         }
+        else
+            xml_flag_reset(xc, XML_FLAG_MARK);
     }
     if (nr != 1){
         if (netconf_malformed_message_xml(&xerr, "The message-body MUST contain exactly one instance of the expected data resource") < 0)

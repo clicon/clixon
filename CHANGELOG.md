@@ -83,6 +83,7 @@ Developers may need to change their code
 
 ### Corrected Bugs
 
+* Fixed: Error accessing xmldb files when cache mode is inmem
 * Fixed typo: Changed default value of CLICON_XMLDB_CACHE_STATUS from `file_inmem` to `file-inmem`
 * Fixed: [Poll() event handling introduced in 7.4 may leave a zombie](https://github.com/clicon/clixon/issues/604)
 * Fixed: [RESTCONF depth query attribute broken](https://github.com/clicon/clixon/issues/718)
