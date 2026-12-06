@@ -84,7 +84,10 @@ function start_sub(){
     $clixon_netconf -qf $cfg < "$dir/sub.in" > "$subout" 2>&1 &
     subpid=$!
     exec 3<>"$dir/sub.in"
-    printf '%s%s' "$DEFAULTHELLO" "$rpc" >&3
+    # $(chunked_framing) drops the trailing newline. The chunk parser stays
+    # in the end-of-frame state until that newline arrives, and -q writes
+    # nothing until the rpc is complete.
+    printf '%s%s\n' "$DEFAULTHELLO" "$rpc" >&3
 }
 
 # Wait until pat is present in the subscriber output.

@@ -915,10 +915,14 @@ cli_commit(clixon_handle h,
      * clicon_rpc_commit_watch waits for the rpc-reply, so a long transaction
      * prints messages as the backend emits them. A failed subscription does
      * not fail the commit.
+     * create-subscription exists only when CLICON_STREAM_DISCOVERY_RFC5277
+     * is set. Otherwise the RPC is rejected and clixon_err logs it on the
+     * CLI, which is what plain "commit" tests compare against.
      * The session-id is set lazily by the first backend rpc. cli_commit may
      * be the first command, so force a hello to learn it before filtering.
      */
-    if (clicon_session_id_get(h, &session_id) < 0) {
+    if (clicon_option_bool(h, "CLICON_STREAM_DISCOVERY_RFC5277") &&
+        (clicon_session_id_get(h, &session_id) < 0)) {
         if (clicon_hello_req(h, NULL, NULL, &session_id) < 0) {
             clixon_debug(CLIXON_DBG_CLI, "Hello failed, no transaction-progress subscription");
             session_id = 0;
@@ -926,7 +930,8 @@ cli_commit(clixon_handle h,
         else
             clicon_session_id_set(h, session_id);
     }
-    if (session_id != 0) {
+    if (clicon_option_bool(h, "CLICON_STREAM_DISCOVERY_RFC5277") &&
+        session_id != 0) {
         /* Number, not a quoted string: xml_chardata encoding of the quote
          * turns the XPath into session-id=&apos;N&apos; and the filter fails to parse.
          */
