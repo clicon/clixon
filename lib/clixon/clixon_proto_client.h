@@ -42,6 +42,9 @@
 #ifndef _CLIXON_PROTO_CLIENT_H_
 #define _CLIXON_PROTO_CLIENT_H_
 
+/* clixon_watch_fn. Some callers include this header without clixon_proto.h. */
+#include "clixon_proto.h"
+
 /* Forward declaration: avoid including clixon_nacm.h from this header */
 struct nacm_autocli_filter;
 typedef struct nacm_autocli_filter nacm_autocli_filter_t;
