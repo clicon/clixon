@@ -786,12 +786,23 @@ cli_commit(clixon_handle h,
            cvec         *argv)
 {
     int      retval = -1;
+    int      notify_sock = -1;
+    int      commit_ok;
     uint32_t timeout = 0; /* any non-zero value means "confirmed-commit" */
     cg_var  *timeout_var;
     char    *persist = NULL;
     char    *persist_id = NULL;
+    char    *filter = NULL;
+    uint32_t session_id = 0;
     int      confirmed;
     int      cancel;
+    int      eof = 0;
+    cbuf    *cb = NULL;
+    cxobj   *xt = NULL;
+    cxobj   *xsev = NULL;
+    cxobj   *xmsg = NULL;
+    char    *sev = NULL;
+    char    *msg = NULL;
 
     confirmed = (cvec_find_str(cvv, "confirmed") != NULL);
     cancel = (cvec_find_str(cvv, "cancel") != NULL);
@@ -801,7 +812,57 @@ cli_commit(clixon_handle h,
     }
     persist = cvec_find_str(cvv, "persist-val");
     persist_id = cvec_find_str(cvv, "persist-id-val");
-    if (clicon_rpc_commit(h, confirmed, cancel, timeout, persist, persist_id) < 1)
+    /* Subscribe to the TRANSACTION stream before committing, so that no
+     * progress notification emitted by the backend during the commit is lost.
+     * The backend is single-threaded and writes all notifications before the
+     * rpc-reply, so everything is already buffered when the commit returns and
+     * the drain below is lossless. Failure to subscribe is not fatal: the
+     * commit proceeds regardless.
+     */
+    /* The session-id is set lazily by the first backend rpc (session_id_check).
+     * cli_commit may be the very first command, so force a hello to get it.
+     */
+    if (clicon_session_id_get(h, &session_id) < 0) {
+        if (clicon_hello_req(h, NULL, NULL, &session_id) < 0) {
+            clixon_debug(CLIXON_DBG_CLI, "Hello failed, no transaction-progress subscription");
+            session_id = 0;
+        }
+        else
+            clicon_session_id_set(h, session_id);
+    }
+    if (session_id != 0 &&
+        ((asprintf(&filter, "transaction-progress[session-id='%u']", session_id)) < 0 ||
+         clicon_rpc_create_subscription(h, CLICON_TRANSACTION_STREAM, filter, &notify_sock) < 0)) {
+        clixon_debug(CLIXON_DBG_CLI, "Failed to create transaction-progress subscription");
+        notify_sock = -1;
+    }
+    free(filter);
+    commit_ok = clicon_rpc_commit(h, confirmed, cancel, timeout, persist, persist_id);
+    if (notify_sock != -1) {
+        clixon_debug(CLIXON_DBG_CLI, "Draining transaction-progress notifications");
+        while (clixon_event_poll_timeout(notify_sock, NULL) > 0) {
+            eof = 0;
+            cb = NULL;
+            xt = NULL;
+            if (clixon_msg_rcv11(notify_sock, NULL, 0, &cb, &eof) < 0 || eof)
+                break;
+            if (clixon_xml_parse_string(cbuf_get(cb), YB_NONE, NULL, &xt, NULL) == 0) {
+                xsev = NULL;
+                xmsg = NULL;
+                sev = NULL;
+                msg = NULL;
+                if ((xsev = xpath_first(xt, NULL, "severity")) != NULL &&
+                    (sev = xml_body(xsev)) != NULL &&
+                    (xmsg = xpath_first(xt, NULL, "message")) != NULL &&
+                    (msg = xml_body(xmsg)) != NULL)
+                    clixon_log(h, LOG_NOTICE, "transaction %s: %s", sev, msg);
+                xml_free(xt);
+            }
+            cbuf_free(cb);
+        }
+        close(notify_sock);
+    }
+    if (commit_ok < 1)
         goto done;
     retval = 0;
   done:

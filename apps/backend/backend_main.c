@@ -1077,6 +1077,9 @@ main(int    argc,
     }
     /* Start session-id for clients */
     clicon_session_id_set(h, 1);
+    /* Register transaction-progress notification stream */
+    if (stream_add(h, CLICON_TRANSACTION_STREAM, "Transaction progress notifications", 0, NULL) < 0)
+        goto done;
 #if 0 /* debug */
     /* Enable this to get prints of datastore and session status */
     if (clixon_debug_get() &&

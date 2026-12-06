@@ -214,6 +214,82 @@ transaction_clen(transaction_data td)
     return ((transaction_data_t *)td)->td_clen;
 }
 
+/*! Get client session id of transaction, see transaction_data_t
+ *
+ * @param[in]  td   transaction_data
+ * @retval     id   client session id, 0 if internal transaction
+ */
+uint32_t
+transaction_session_id(transaction_data td)
+{
+    return ((transaction_data_t *)td)->td_session_id;
+}
+
+/*! Emit a transaction-progress notification on the TRANSACTION stream
+ *
+ * The notification is emitted with session-id and transaction-id from td
+ * and a caller supplied message. It is dropped silently if the transaction
+ * has no client session (session id 0, eg startup or failsafe).
+ *
+ * @param[in]  h         Clixon handle
+ * @param[in]  td        transaction_data
+ * @param[in]  severity  One of "info", "warning", "error"
+ * @param[in]  fmt       Message as printf(3) format string
+ * @param[in]  ...       stdarg parameters
+ * @retval     0         OK
+ * @retval    -1         Error
+ * @see stream_notify
+ */
+int
+transaction_notify(clixon_handle  h,
+                   transaction_data td,
+                   const char    *severity,
+                   const char    *fmt, ...)
+{
+    transaction_data_t *td1 = (transaction_data_t *)td;
+    va_list            args;
+    char              *msg = NULL;
+    char              *enc = NULL;
+    int                len;
+    int                retval = -1;
+
+    if (td1->td_session_id == 0) /* Internal transaction, no subscribers */
+        goto ok;
+    va_start(args, fmt);
+    len = vsnprintf(NULL, 0, fmt, args) + 1;
+    va_end(args);
+    if ((msg = malloc(len)) == NULL){
+        clixon_err(OE_UNIX, errno, "malloc");
+        goto done;
+    }
+    memset(msg, 0, len);
+    va_start(args, fmt);
+    vsnprintf(msg, len, fmt, args);
+    va_end(args);
+    if (xml_chardata_encode(&enc, 0, "%s", msg) < 0){
+        clixon_err(OE_CFG, 0, "xml_chardata_encode");
+        goto done;
+    }
+    if (stream_notify(h, CLICON_TRANSACTION_STREAM,
+                      "<transaction-progress xmlns=\"%s\">"
+                      "<session-id>%u</session-id>"
+                      "<transaction-id>%" PRIu64 "</transaction-id>"
+                      "<severity>%s</severity>"
+                      "<message>%s</message>"
+                      "</transaction-progress>",
+                      CLIXON_LIB_NS, td1->td_session_id, td1->td_id,
+                      severity, enc) < 0)
+        goto done;
+ ok:
+    retval = 0;
+ done:
+    if (msg)
+        free(msg);
+    if (enc)
+        free(enc);
+    return retval;
+}
+
 /*! Print info about transaction on FILE, including what has changed
  *
  * @param[in] f   stdio FILE

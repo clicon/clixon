@@ -248,6 +248,12 @@ main_complete(clixon_handle    h,
 {
     if (_transaction_log)
         transaction_log(h, td, LOG_NOTICE, __func__);
+    /* Example of a backend plugin emitting a transaction-progress notification
+     * on the TRANSACTION stream. Clients that subscribed to that stream for
+     * the session that triggered the commit receive the message.
+     */
+    if (transaction_notify(h, td, "info", "example_backend: transaction complete") < 0)
+        clixon_err(OE_PLUGIN, 0, "transaction_notify failed");
     return 0;
 }
 

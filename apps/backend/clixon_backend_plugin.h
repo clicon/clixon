@@ -56,6 +56,7 @@
  */
 typedef struct {
     uint64_t   td_id;       /* Transaction id */
+    uint32_t   td_session_id; /* Client session id, 0 if internal transaction */
     void      *td_arg;      /* Callback argument */
     cxobj     *td_src;      /* Source database xml tree */
     cxobj     *td_target;   /* Target database xml tree */
