@@ -68,6 +68,9 @@ int clicon_rpc_close_session(clixon_handle h);
 int clicon_rpc_kill_session(clixon_handle h, uint32_t session_id);
 int clicon_rpc_validate(clixon_handle h, const char *db);
 int clicon_rpc_commit(clixon_handle h, int confirmed, int cancel, uint32_t timeout, const char *persist, const char *persist_id);
+int clicon_rpc_commit_watch(clixon_handle h, int confirmed, int cancel, uint32_t timeout,
+                            const char *persist, const char *persist_id,
+                            int watch_s, clixon_watch_fn watch_fn, void *watch_arg);
 int clicon_rpc_discard_changes(clixon_handle h);
 int clicon_rpc_update(clixon_handle h);
 int clicon_rpc_create_subscription(clixon_handle h, const char *stream, const char *filter, int *s);

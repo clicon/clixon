@@ -48,6 +48,7 @@
 #include <time.h>
 #include <ctype.h>
 #include <unistd.h>
+#include <poll.h>
 #include <syslog.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -772,6 +773,110 @@ cli_quit(clixon_handle h,
     return 0;
 }
 
+struct cli_trans_watch {
+    uint32_t tw_session_id;
+};
+
+/*! Print one transaction-progress notification on the CLI terminal
+ *
+ * The tree is <top><notification><transaction-progress>...</transaction-progress>.
+ * Messages for another session are ignored. A parse that does not match is skipped.
+ */
+static void
+cli_transaction_print(struct cli_trans_watch *tw,
+                      cxobj                  *xt)
+{
+    cxobj         *xn;
+    cxobj         *xp;
+    cxobj         *x;
+    char          *body;
+    char          *sev;
+    char          *msg;
+    char          *ep;
+    char           label[32];
+    unsigned long  sid;
+
+    if ((xn = xpath_first(xt, NULL, "notification")) == NULL)
+        return;
+    if ((xp = xpath_first(xn, NULL, "transaction-progress")) == NULL)
+        return;
+    if ((x = xpath_first(xp, NULL, "session-id")) == NULL ||
+        (body = xml_body(x)) == NULL)
+        return;
+    sid = strtoul(body, &ep, 10);
+    if (ep == body || *ep != '\0' || sid != tw->tw_session_id)
+        return;
+    if ((x = xpath_first(xp, NULL, "severity")) == NULL ||
+        (sev = xml_body(x)) == NULL || sev[0] == '\0')
+        return;
+    if ((x = xpath_first(xp, NULL, "message")) == NULL ||
+        (msg = xml_body(x)) == NULL)
+        return;
+    snprintf(label, sizeof(label), "%s", sev);
+    if (label[0] >= 'a' && label[0] <= 'z')
+        label[0] = (char)(label[0] - 'a' + 'A');
+    cligen_output(stdout, "%s: %s\n", label, msg);
+}
+
+/*! Read one notification from the subscription socket
+ *
+ * @retval  0  Message consumed, keep watching
+ * @retval  1  Socket closed or read failed, stop watching. The commit continues
+ * @see clixon_watch_fn
+ */
+static int
+cli_transaction_watch(int   fd,
+                      void *arg)
+{
+    struct cli_trans_watch *tw = (struct cli_trans_watch *)arg;
+    int                     eof = 0;
+    cbuf                   *cb = NULL;
+    cxobj                  *xt = NULL;
+    int                     retval = 0;
+
+    if (clixon_msg_rcv11(fd, NULL, 0, &cb, &eof) < 0 || eof){
+        retval = 1;
+        goto done;
+    }
+    if (cb == NULL || cbuf_get(cb) == NULL)
+        goto done;
+    if (clixon_xml_parse_string(cbuf_get(cb), YB_NONE, NULL, &xt, NULL) < 0 ||
+        xt == NULL)
+        goto done;
+    cli_transaction_print(tw, xt);
+ done:
+    if (xt)
+        xml_free(xt);
+    if (cb)
+        cbuf_free(cb);
+    return retval;
+}
+
+/*! Read notifications already buffered after the rpc-reply
+ *
+ * Timeout is zero: the subscription stays open and must not be waited on.
+ */
+static void
+cli_transaction_drain(int                     fd,
+                      struct cli_trans_watch *tw)
+{
+    struct pollfd pfd;
+    int           ret;
+
+    for (;;){
+        memset(&pfd, 0, sizeof(pfd));
+        pfd.fd = fd;
+        pfd.events = POLLIN;
+        ret = poll(&pfd, 1, 0);
+        if (ret <= 0)
+            break;
+        if ((pfd.revents & POLLIN) == 0)
+            break;
+        if (cli_transaction_watch(fd, tw) != 0)
+            break;
+    }
+}
+
 /*! Generic commit callback
  *
  * @param[in]  h    Clixon handle
@@ -785,24 +890,18 @@ cli_commit(clixon_handle h,
            cvec         *cvv,
            cvec         *argv)
 {
-    int      retval = -1;
-    int      notify_sock = -1;
-    int      commit_ok;
-    uint32_t timeout = 0; /* any non-zero value means "confirmed-commit" */
-    cg_var  *timeout_var;
-    char    *persist = NULL;
-    char    *persist_id = NULL;
-    char    *filter = NULL;
-    uint32_t session_id = 0;
-    int      confirmed;
-    int      cancel;
-    int      eof = 0;
-    cbuf    *cb = NULL;
-    cxobj   *xt = NULL;
-    cxobj   *xsev = NULL;
-    cxobj   *xmsg = NULL;
-    char    *sev = NULL;
-    char    *msg = NULL;
+    int                    retval = -1;
+    int                    notify_sock = -1;
+    int                    commit_ok;
+    uint32_t               timeout = 0; /* any non-zero value means "confirmed-commit" */
+    cg_var                *timeout_var;
+    char                  *persist = NULL;
+    char                  *persist_id = NULL;
+    char                  *filter = NULL;
+    uint32_t               session_id = 0;
+    int                    confirmed;
+    int                    cancel;
+    struct cli_trans_watch tw = {0};
 
     confirmed = (cvec_find_str(cvv, "confirmed") != NULL);
     cancel = (cvec_find_str(cvv, "cancel") != NULL);
@@ -812,15 +911,12 @@ cli_commit(clixon_handle h,
     }
     persist = cvec_find_str(cvv, "persist-val");
     persist_id = cvec_find_str(cvv, "persist-id-val");
-    /* Subscribe to the TRANSACTION stream before committing, so that no
-     * progress notification emitted by the backend during the commit is lost.
-     * The backend is single-threaded and writes all notifications before the
-     * rpc-reply, so everything is already buffered when the commit returns and
-     * the drain below is lossless. Failure to subscribe is not fatal: the
-     * commit proceeds regardless.
-     */
-    /* The session-id is set lazily by the first backend rpc (session_id_check).
-     * cli_commit may be the very first command, so force a hello to get it.
+    /* Subscribe before the commit. Progress is read on notify_sock while
+     * clicon_rpc_commit_watch waits for the rpc-reply, so a long transaction
+     * prints messages as the backend emits them. A failed subscription does
+     * not fail the commit.
+     * The session-id is set lazily by the first backend rpc. cli_commit may
+     * be the first command, so force a hello to learn it before filtering.
      */
     if (clicon_session_id_get(h, &session_id) < 0) {
         if (clicon_hello_req(h, NULL, NULL, &session_id) < 0) {
@@ -830,42 +926,37 @@ cli_commit(clixon_handle h,
         else
             clicon_session_id_set(h, session_id);
     }
-    if (session_id != 0 &&
-        ((asprintf(&filter, "transaction-progress[session-id='%u']", session_id)) < 0 ||
-         clicon_rpc_create_subscription(h, CLICON_TRANSACTION_STREAM, filter, &notify_sock) < 0)) {
-        clixon_debug(CLIXON_DBG_CLI, "Failed to create transaction-progress subscription");
-        notify_sock = -1;
-    }
-    free(filter);
-    commit_ok = clicon_rpc_commit(h, confirmed, cancel, timeout, persist, persist_id);
-    if (notify_sock != -1) {
-        clixon_debug(CLIXON_DBG_CLI, "Draining transaction-progress notifications");
-        while (clixon_event_poll_timeout(notify_sock, NULL) > 0) {
-            eof = 0;
-            cb = NULL;
-            xt = NULL;
-            if (clixon_msg_rcv11(notify_sock, NULL, 0, &cb, &eof) < 0 || eof)
-                break;
-            if (clixon_xml_parse_string(cbuf_get(cb), YB_NONE, NULL, &xt, NULL) == 0) {
-                xsev = NULL;
-                xmsg = NULL;
-                sev = NULL;
-                msg = NULL;
-                if ((xsev = xpath_first(xt, NULL, "severity")) != NULL &&
-                    (sev = xml_body(xsev)) != NULL &&
-                    (xmsg = xpath_first(xt, NULL, "message")) != NULL &&
-                    (msg = xml_body(xmsg)) != NULL)
-                    clixon_log(h, LOG_NOTICE, "transaction %s: %s", sev, msg);
-                xml_free(xt);
-            }
-            cbuf_free(cb);
+    if (session_id != 0) {
+        /* Number, not a quoted string: xml_chardata encoding of the quote
+         * turns the XPath into session-id=&apos;N&apos; and the filter fails to parse.
+         */
+        if (asprintf(&filter, "transaction-progress[session-id=%u]", session_id) < 0) {
+            filter = NULL;
+            clixon_debug(CLIXON_DBG_CLI, "Failed to build transaction-progress filter");
         }
+        else if (clicon_rpc_create_subscription(h, CLICON_TRANSACTION_STREAM, filter, &notify_sock) < 0) {
+            clixon_debug(CLIXON_DBG_CLI, "Failed to create transaction-progress subscription");
+            notify_sock = -1;
+        }
+        free(filter);
+        filter = NULL;
+    }
+    tw.tw_session_id = session_id;
+    commit_ok = clicon_rpc_commit_watch(h, confirmed, cancel, timeout, persist, persist_id,
+                                        notify_sock,
+                                        notify_sock >= 0 ? cli_transaction_watch : NULL,
+                                        &tw);
+    if (notify_sock >= 0) {
+        cli_transaction_drain(notify_sock, &tw);
         close(notify_sock);
+        notify_sock = -1;
     }
     if (commit_ok < 1)
         goto done;
     retval = 0;
   done:
+    if (notify_sock >= 0)
+        close(notify_sock);
     return retval;
 }
 

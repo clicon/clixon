@@ -997,16 +997,16 @@ module clixon-lib {
     notification transaction-progress {
         description
             "Progress information about an ongoing commit transaction.
-             Emitted by backend plugins and by the CLI commit command,
-             so that clients can report transaction progress to users.
+             Emitted by backend plugins via transaction_notify() on the
+             TRANSACTION stream. Clients, including the CLI commit command,
+             subscribe to that stream and report the messages to the user.
              The session-id leaf identifies the client session that triggered
              the transaction, ie the NETCONF/CLI session that issued the commit.
-             A session-id of 0 means that the transaction is not tied to any
-             external client session, for example a startup or failsafe load.";
+             Internal transactions (startup, failsafe) are not emitted.";
         leaf session-id {
             description
                 "Id of the client session that triggered the transaction.
-                 0 if the transaction is internal (startup, failsafe).";
+                 Internal transactions (startup, failsafe) are not emitted.";
             type uint32;
         }
         leaf transaction-id {

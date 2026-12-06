@@ -47,7 +47,7 @@ Expected: January 2027
   * Digest computed on demand on compact XML of running, without default values, including XML attributes
 * New `transaction-progress` notification on a new `TRANSACTION` stream
   * Emitted by backend plugins via `transaction_notify()` during a commit transaction, tagged with the session-id of the client that triggered it
-  * `clixon_cli commit` subscribes to the stream and logs each notification
+  * `clixon_cli commit` subscribes to the stream and prints each notification while the commit is in progress
 * List-pagination
   * Updated to 2026-10-09 versions: Primary draft: `draft-ietf-netconf-listdraft-ietf-netconf-list-pagination-15.txt`
   * `sort-by` (renamed from `sort`), `where`, and `offset` are now `if-feature`-gated by the draft

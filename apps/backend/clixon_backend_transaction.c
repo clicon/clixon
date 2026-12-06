@@ -250,14 +250,35 @@ transaction_notify(clixon_handle  h,
     va_list            args;
     char              *msg = NULL;
     char              *enc = NULL;
+    char              *sev_enc = NULL;
     int                len;
     int                retval = -1;
 
+    if (td1 == NULL){
+        clixon_err(OE_PLUGIN, EINVAL, "td is NULL");
+        goto done;
+    }
+    if (fmt == NULL){
+        clixon_err(OE_PLUGIN, EINVAL, "fmt is NULL");
+        goto done;
+    }
+    if (severity == NULL ||
+        (strcmp(severity, "info") != 0 &&
+         strcmp(severity, "warning") != 0 &&
+         strcmp(severity, "error") != 0)){
+        clixon_err(OE_PLUGIN, EINVAL, "severity must be info, warning or error");
+        goto done;
+    }
     if (td1->td_session_id == 0) /* Internal transaction, no subscribers */
         goto ok;
     va_start(args, fmt);
-    len = vsnprintf(NULL, 0, fmt, args) + 1;
+    len = vsnprintf(NULL, 0, fmt, args);
     va_end(args);
+    if (len < 0){
+        clixon_err(OE_UNIX, errno, "vsnprintf");
+        goto done;
+    }
+    len++;
     if ((msg = malloc(len)) == NULL){
         clixon_err(OE_UNIX, errno, "malloc");
         goto done;
@@ -266,7 +287,8 @@ transaction_notify(clixon_handle  h,
     va_start(args, fmt);
     vsnprintf(msg, len, fmt, args);
     va_end(args);
-    if (xml_chardata_encode(&enc, 0, "%s", msg) < 0){
+    if (xml_chardata_encode(&enc, 0, "%s", msg) < 0 ||
+        xml_chardata_encode(&sev_enc, 0, "%s", severity) < 0){
         clixon_err(OE_CFG, 0, "xml_chardata_encode");
         goto done;
     }
@@ -278,7 +300,7 @@ transaction_notify(clixon_handle  h,
                       "<message>%s</message>"
                       "</transaction-progress>",
                       CLIXON_LIB_NS, td1->td_session_id, td1->td_id,
-                      severity, enc) < 0)
+                      sev_enc, enc) < 0)
         goto done;
  ok:
     retval = 0;
@@ -287,6 +309,8 @@ transaction_notify(clixon_handle  h,
         free(msg);
     if (enc)
         free(enc);
+    if (sev_enc)
+        free(sev_enc);
     return retval;
 }
 
