@@ -393,16 +393,15 @@ leafref_opt_search_detect(cxobj **xvec,
          * xpath predicates, eg ../iface[enabled='true']/name
          */
         if (is_list){
-            if (xpp != NULL && leafref_opt_count(xpp, y0p) == xlen){
-                *search = 1;
-                *x0pp = x0;
-            }
+            if (xpp == NULL || leafref_opt_count(xpp, y0p) != xlen)
+                goto done;
         }
-        else if (leafref_opt_count(x0p, y0) == xlen){
-            *search = 1;
-            *x0pp = x0;
-        }
+        else if (leafref_opt_count(x0p, y0) != xlen)
+            goto done;
+        *search = 1;
+        *x0pp = x0;
     }
+ done:
     return 0;
 }
 
