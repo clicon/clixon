@@ -940,6 +940,55 @@ xml_mark_list_keys_cb(cxobj *x,
     return retval;
 }
 
+/*! Callback given XML mount-point, mount it and return its yang-spec
+ *
+ * Used by api_path2xml_mnt() when the mount-point has not been mounted yet, eg since it does not
+ * exist in the datastore. Same as restconf_apipath_mount_cb.
+ * @param[in]   h     Clixon handle
+ * @param[in]   xmt   XML mount-point in XML tree
+ * @param[out]  yspec Resulting mounted yang spec if retval = 1
+ * @param[out]  xerr  Netconf error message if retval=0
+ * @retval      1     OK
+ * @retval      0     Failed to get yang-library, netconf error in xerr
+ * @retval     -1     Fatal error
+ */
+static int
+config_path_info_mount_cb(clixon_handle h,
+                          cxobj        *xmt,
+                          yang_stmt   **yspec,
+                          cxobj       **xerr)
+{
+    int    retval = -1;
+    cxobj *xyanglib = NULL;
+    cbuf  *cberr = NULL;
+
+    if (clixon_plugin_yang_mount_all(h, xmt, NULL, NULL, &xyanglib) < 0){
+        if ((cberr = cbuf_new()) == NULL){
+            clixon_err(OE_XML, errno, "cbuf_new");
+            goto done;
+        }
+        cprintf(cberr, "%s", clixon_err_reason());
+        if (xerr && netconf_operation_failed_xml(xerr, "application", cbuf_get(cberr)) < 0)
+            goto done;
+        clixon_err_reset();
+        goto fail;
+    }
+    if (xyanglib != NULL){
+        if (yang_schema_yanglib_mount_parse(h, xmt, xyanglib, 0, yspec) < 0)
+            goto done;
+    }
+    retval = 1;
+ done:
+    if (cberr)
+        cbuf_free(cberr);
+    if (xyanglib)
+        xml_free(xyanglib);
+    return retval;
+ fail:
+    retval = 0;
+    goto done;
+}
+
 /*! Get detailed information of configuration path: XPath or RFC 8040 api-path
  *
  * @param[in]  h       Clixon handle
@@ -975,6 +1024,7 @@ from_client_config_path_info(clixon_handle h,
     cvec      *nsc0 = NULL;
     cvec      *nsc1 = NULL;
     cbuf      *cbxpath = NULL;
+    cbuf      *cbapipath = NULL;
     yang_stmt *yspec0;
     yang_stmt *yspec;
     yang_stmt *ymod = NULL;
@@ -1010,7 +1060,8 @@ from_client_config_path_info(clixon_handle h,
         api_path0 = xml_body(x);
         if ((str = xml_find_body(xe, "strict")) != NULL)
             strict = strcmp(str, "true") == 0;
-        if ((ret = api_path2xml(api_path0, yspec0, xtop, YC_DATANODE, strict, &xbot, &ybot, &xerr)) < 0)
+        if ((ret = api_path2xml_mnt(api_path0, yspec0, xtop, YC_DATANODE, strict,
+                                    config_path_info_mount_cb, h, &xbot, &ybot, &xerr)) < 0)
             goto done;
         if (ret == 0){
             if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 0, 0, WITHDEFAULTS_EXPLICIT) < 0)
@@ -1168,6 +1219,8 @@ from_client_config_path_info(clixon_handle h,
  ok:
     retval = 0;
  done:
+    if (cbapipath)
+        cbuf_free(cbapipath);
     if (cbxpath)
         cbuf_free(cbxpath);
     if (api_path1)
