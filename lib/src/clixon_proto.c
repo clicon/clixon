@@ -580,11 +580,70 @@ recv_peek(int    s,
  * @retval     -1        Error
  * @note With SOCK_DGRAM, data after the frame end in the same datagram is lost
  */
+/*! Wait until the RPC socket is readable, consuming watch_s first
+ *
+ * Notifications are drained before the RPC reply so a progress message is
+ * handled while the reply is still outstanding. watch_s is set to -1 when
+ * the callback asks to stop watching.
+ * @param[in]     s          RPC socket
+ * @param[in,out] watch_s    Extra socket, or -1. Cleared when watching stops
+ * @param[in]     watch_fn   Callback for one message on watch_s
+ * @param[in]     watch_arg  Callback argument
+ * @retval        1          RPC socket is ready to read
+ * @retval        0          Watch event handled, caller should poll again
+ * @retval       -1          Error or user interrupt
+ */
+static int
+clixon_watch_ready(int              s,
+                   int             *watch_s,
+                   clixon_watch_fn  watch_fn,
+                   void            *watch_arg)
+{
+    struct pollfd pfd[2];
+    int           ret;
+
+    if (watch_s == NULL || *watch_s < 0 || watch_fn == NULL)
+        return 1;
+    memset(pfd, 0, sizeof(pfd));
+    pfd[0].fd = s;
+    pfd[0].events = POLLIN;
+    pfd[1].fd = *watch_s;
+    pfd[1].events = POLLIN;
+    clixon_sig_atomic_reset();
+    if ((ret = poll(pfd, 2, -1)) < 0){
+        if (errno == EINTR){
+            if (clixon_sig_atomic_get() != 0)
+                return -1;
+            return 0;
+        }
+        clixon_err(OE_PROTO, errno, "poll");
+        return -1;
+    }
+    /* One notification per call. A reply that is already buffered stays
+     * readable, so the next poll still sees it after the stream is drained. */
+    if (pfd[1].revents & POLLIN){
+        ret = (*watch_fn)(*watch_s, watch_arg);
+        if (ret < 0)
+            return -1;
+        if (ret > 0)
+            *watch_s = -1;
+        return 0;
+    }
+    if (pfd[1].revents & (POLLERR|POLLHUP|POLLNVAL))
+        *watch_s = -1;
+    if (pfd[0].revents & (POLLIN|POLLERR|POLLHUP|POLLNVAL))
+        return 1;
+    return 0;
+}
+
 static int
 clixon_msg_rcv_frame(int                  s,
                      netconf_framing_type framing,
                      cbuf                *cbmsg,
-                     int                 *eof)
+                     int                 *eof,
+                     int                  watch_s,
+                     clixon_watch_fn      watch_fn,
+                     void                *watch_arg)
 {
     int            retval = -1;
     unsigned char  buf[BUFSIZ];
@@ -596,8 +655,16 @@ clixon_msg_rcv_frame(int                  s,
     int            frame_state = 0;
     size_t         frame_size = 0;
     int            eom = 0;
+    int            ready;
 
     while (*eof == 0 && eom == 0) {
+        if (watch_s >= 0 && watch_fn != NULL){
+            ready = clixon_watch_ready(s, &watch_s, watch_fn, watch_arg);
+            if (ready < 0)
+                goto done;
+            if (ready == 0)
+                continue;
+        }
         if ((len = clixon_rw_retry(recv_peek, s, buf, sizeof(buf), 5)) < 0){
             if (clixon_sig_atomic_get() != 0)
                 /* User-initiated interrupt (eg ^C) */
@@ -671,7 +738,7 @@ clixon_msg_rcv10(int         s,
         clixon_err(OE_XML, errno, "cbuf_new");
         goto done;
     }
-    if (clixon_msg_rcv_frame(s, NETCONF_SSH_EOM, cbmsg, eof) < 0)
+    if (clixon_msg_rcv_frame(s, NETCONF_SSH_EOM, cbmsg, eof, -1, NULL, NULL) < 0)
         goto done;
     if (*eof){
         if (descr)
@@ -805,11 +872,14 @@ clixon_msg_send11(int         s,
  * @see clixon_msg_rcv10  For EOM framing
  */
 int
-clixon_msg_rcv11(int         s,
-                 const char *descr,
-                 int         intr,
-                 cbuf      **msg,
-                 int        *eof)
+clixon_msg_rcv11_watch(int              s,
+                       const char      *descr,
+                       int              intr,
+                       cbuf           **msg,
+                       int             *eof,
+                       int              watch_s,
+                       clixon_watch_fn  watch_fn,
+                       void            *watch_arg)
 {
     int              retval = -1;
     cbuf            *cbmsg = NULL;
@@ -832,7 +902,8 @@ clixon_msg_rcv11(int         s,
         clixon_err(OE_XML, errno, "cbuf_new");
         goto done;
     }
-    if (clixon_msg_rcv_frame(s, NETCONF_SSH_CHUNKED, cbmsg, eof) < 0)
+    if (clixon_msg_rcv_frame(s, NETCONF_SSH_CHUNKED, cbmsg, eof,
+                             watch_s, watch_fn, watch_arg) < 0)
         goto done;
     if (*eof ){
         if (descr)
@@ -875,6 +946,59 @@ clixon_msg_rcv11(int         s,
     return retval;
 }
 
+/*! Receive a message using unified NETCONF w chunked framing
+ *
+ * @see clixon_msg_rcv11_watch
+ */
+int
+clixon_msg_rcv11(int         s,
+                 const char *descr,
+                 int         intr,
+                 cbuf      **msg,
+                 int        *eof)
+{
+    return clixon_msg_rcv11_watch(s, descr, intr, msg, eof, -1, NULL, NULL);
+}
+
+/*! Send a netconf message and receive the result, polling an extra socket
+ *
+ * While the RPC reply is outstanding, watch_fn is called for each message on
+ * watch_s. The reply is read only after that socket has been drained.
+ * @param[in]  sock       Socket / file descriptor
+ * @param[in]  descr      Description of peer for logging
+ * @param[in]  msg        NETCONF Message buffer
+ * @param[out] msgret     Returned NETCONF data
+ * @param[out] eof        Set if eof encountered
+ * @param[in]  watch_s    Extra socket, or -1
+ * @param[in]  watch_fn   Callback for one message on watch_s
+ * @param[in]  watch_arg  Callback argument
+ * @retval     0          OK
+ * @retval    -1          Error
+ */
+int
+clixon_rpc11_watch(int              sock,
+                   const char      *descr,
+                   cbuf            *msg,
+                   cbuf           **msgret,
+                   int             *eof,
+                   int              watch_s,
+                   clixon_watch_fn  watch_fn,
+                   void            *watch_arg)
+{
+    int retval = -1;
+
+    clixon_debug(CLIXON_DBG_MSG | CLIXON_DBG_DETAIL, "");
+    if (clixon_msg_send11(sock, descr, msg) < 0)
+        goto done;
+    if (clixon_msg_rcv11_watch(sock, descr, 0, msgret, eof,
+                               watch_s, watch_fn, watch_arg) < 0)
+        goto done;
+    retval = 0;
+ done:
+    clixon_debug(CLIXON_DBG_MSG | CLIXON_DBG_DETAIL, "retval:%d", retval);
+    return retval;
+}
+
 /*! Send a netconf message and recieve result using NETCONF 1.1 framing
  *
  * This is mainly used by the client API.
@@ -886,6 +1010,7 @@ clixon_msg_rcv11(int         s,
  * @retval     0       OK
  * @retval    -1       Error
  * @see clixon_rpc10 using NETCONF 1.0 EOM
+ * @see clixon_rpc11_watch
  */
 int
 clixon_rpc11(int         sock,
@@ -894,17 +1019,7 @@ clixon_rpc11(int         sock,
              cbuf      **msgret,
              int        *eof)
 {
-    int retval = -1;
-
-    clixon_debug(CLIXON_DBG_MSG | CLIXON_DBG_DETAIL, "");
-    if (clixon_msg_send11(sock, descr, msg) < 0)
-        goto done;
-    if (clixon_msg_rcv11(sock, descr, 0, msgret, eof) < 0)
-        goto done;
-    retval = 0;
- done:
-    clixon_debug(CLIXON_DBG_MSG | CLIXON_DBG_DETAIL, "retval:%d", retval);
-    return retval;
+    return clixon_rpc11_watch(sock, descr, msg, msgret, eof, -1, NULL, NULL);
 }
 
 /*! Send NETCONF message as reply to a clicon rpc request

@@ -188,10 +188,13 @@ parse_hello(clixon_handle h,
  * @retval     -1      Error
  */
 static int
-clixon_rpc_msg2(clixon_handle h,
-                cbuf         *cbsend,
-                int           s,
-                cxobj       **xret0)
+clixon_rpc_msg2(clixon_handle    h,
+                cbuf            *cbsend,
+                int              s,
+                cxobj          **xret0,
+                int              watch_s,
+                clixon_watch_fn  watch_fn,
+                void            *watch_arg)
 {
     int    retval = -1;
     cbuf  *cbrcv = NULL;
@@ -203,7 +206,8 @@ clixon_rpc_msg2(clixon_handle h,
         clixon_err(OE_NETCONF, EINVAL, "s is < 0");
         goto done;
     }
-    if (clixon_rpc11(s, clicon_sock_str(h), cbsend, &cbrcv, &eof) < 0){
+    if (clixon_rpc11_watch(s, clicon_sock_str(h), cbsend, &cbrcv, &eof,
+                           watch_s, watch_fn, watch_arg) < 0){
         /* 2. check socket shutdown AFTER rpc */
         goto done;
     }
@@ -241,10 +245,13 @@ clixon_rpc_msg2(clixon_handle h,
  * @note side-effect, a socket created here is cached in clicon_client_socket
  * @see clicon_rpc_msg_persistent
  */
-int
-clicon_rpc_msg(clixon_handle h,
-               cbuf         *cbsend,
-               cxobj       **xret0)
+static int
+clicon_rpc_msg_watch(clixon_handle    h,
+                     cbuf            *cbsend,
+                     cxobj          **xret0,
+                     int              watch_s,
+                     clixon_watch_fn  watch_fn,
+                     void            *watch_arg)
 {
     int      retval = -1;
     int      s = -1;
@@ -265,7 +272,7 @@ clicon_rpc_msg(clixon_handle h,
         }
         if (create_hello(h, cb, NULL, NULL) < 0)
             goto done;
-        if ((ret = clixon_rpc_msg2(h, cb, s, &xret)) < 0){
+        if ((ret = clixon_rpc_msg2(h, cb, s, &xret, -1, NULL, NULL)) < 0){
             close(s); s = -1;
             goto done;
         }
@@ -277,7 +284,7 @@ clicon_rpc_msg(clixon_handle h,
         if (parse_hello(h, xret, &id) < 0)
             goto done;
     }
-    if ((ret = clixon_rpc_msg2(h, cbsend, s, xret0)) < 0){
+    if ((ret = clixon_rpc_msg2(h, cbsend, s, xret0, watch_s, watch_fn, watch_arg)) < 0){
         close(s); s = -1;
         goto done;
     }
@@ -294,7 +301,8 @@ clicon_rpc_msg(clixon_handle h,
                 close(s); s = -1;
                 goto done;
             }
-            if (clixon_msg_rcv11(s, clicon_sock_str(h), 0, &cbrcv, &eof) < 0){
+            if (clixon_msg_rcv11_watch(s, clicon_sock_str(h), 0, &cbrcv, &eof,
+                                       watch_s, watch_fn, watch_arg) < 0){
                 close(s); s = -1;
                 goto done;
             }
@@ -326,6 +334,25 @@ clicon_rpc_msg(clixon_handle h,
     if (cbrcv)
         cbuf_free(cbrcv);
     return retval;
+}
+
+/*! Send internal netconf rpc from client to backend
+ *
+ * @param[in]    h      Clixon handle
+ * @param[in]    cbsend NETCONF Message buffer
+ * @param[out]   xret0  Return value from backend as xml tree. Free w xml_free
+ * @retval       0      OK
+ * @retval      -1      Error
+ * @note side-effect, a socket created here is cached in clicon_client_socket
+ * @see clicon_rpc_msg_persistent
+ * @see clicon_rpc_msg_watch
+ */
+int
+clicon_rpc_msg(clixon_handle h,
+               cbuf         *cbsend,
+               cxobj       **xret0)
+{
+    return clicon_rpc_msg_watch(h, cbsend, xret0, -1, NULL, NULL);
 }
 
 /*! Send netconf rpc from client to backend and return a persistent socket
@@ -364,7 +391,7 @@ clicon_rpc_msg_persistent(clixon_handle h,
     }
     if (create_hello(h, cb, NULL, NULL) < 0)
         goto done;
-    if ((ret = clixon_rpc_msg2(h, cb, s, &xret)) < 0 ||
+    if ((ret = clixon_rpc_msg2(h, cb, s, &xret, -1, NULL, NULL)) < 0 ||
         ret == 0){
         close(s);
         goto done;
@@ -376,7 +403,7 @@ clicon_rpc_msg_persistent(clixon_handle h,
     }
     if (parse_hello(h, xret, &id) < 0)
         goto done;
-    if ((ret = clixon_rpc_msg2(h, cbsend, s, xret0)) < 0){
+    if ((ret = clixon_rpc_msg2(h, cbsend, s, xret0, -1, NULL, NULL)) < 0){
         close(s);
         goto done;
     }
@@ -1514,6 +1541,37 @@ clicon_rpc_commit(clixon_handle h,
                   const char   *persist,
                   const char   *persist_id)
 {
+    return clicon_rpc_commit_watch(h, confirmed, cancel, timeout, persist, persist_id,
+                                   -1, NULL, NULL);
+}
+
+/*! Commit changes and poll an extra socket until the rpc-reply arrives
+ *
+ * @param[in] h          Clixon handle
+ * @param[in] confirmed  If set, send commit/confirmed
+ * @param[in] cancel     If set, send cancel-commit
+ * @param[in] timeout    For confirmed, a timeout in seconds (default 600s)
+ * @param[in] persist    A persist identifier to use
+ * @param[in] persist_id If cancel or confirmed, the persist id
+ * @param[in] watch_s    Extra socket polled while the reply is outstanding, or -1
+ * @param[in] watch_fn   Called for each message on watch_s
+ * @param[in] watch_arg  Callback argument
+ * @retval    1          OK
+ * @retval    0          Invalid, netconf error return, and logged to syslog
+ * @retval   -1          Error
+ * @see clicon_rpc_commit
+ */
+int
+clicon_rpc_commit_watch(clixon_handle    h,
+                        int              confirmed,
+                        int              cancel,
+                        uint32_t         timeout,
+                        const char      *persist,
+                        const char      *persist_id,
+                        int              watch_s,
+                        clixon_watch_fn  watch_fn,
+                        void            *watch_arg)
+{
     int      retval = -1;
     cxobj   *xret = NULL;
     cxobj   *xerr;
@@ -1588,7 +1646,7 @@ clicon_rpc_commit(clixon_handle h,
             cprintf(cb, "<commit/>");
     }
     cprintf(cb, "</rpc>");
-    if (clicon_rpc_msg(h, cb, &xret) < 0)
+    if (clicon_rpc_msg_watch(h, cb, &xret, watch_s, watch_fn, watch_arg) < 0)
         goto done;
     if ((xerr = xpath_first(xret, NULL, "//rpc-error")) != NULL){
         clixon_err_netconf(h, OE_NETCONF, 0, xerr, CLIXON_ERRSTR_COMMIT_FAILED);
