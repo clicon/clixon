@@ -101,6 +101,7 @@ Developers may need to change their code
 * Fixed: [CLI expand issue with leafrefs using predicates](https://github.com/clicon/clixon/issues/706)
 * Fixed: [Mandatory leaf deletion is incorrectly accepted when a sibling list entry exists](https://github.com/clicon/clixon/issues/704)
 * Fixed: [CLI: Leafref tab-completion fails when entry key value contains literal '/'. (ie name='e/0')](https://github.com/clicon/clixon/issues/699)
+* Fixed: [Leafref binary search accepts entries excluded by xpath predicates](https://github.com/clicon/clixon/issues/669)
 
 ## 7.9.0
 25 September 2027
