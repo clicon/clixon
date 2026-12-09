@@ -84,6 +84,7 @@ Developers may need to change their code
 
 ### Corrected Bugs
 
+* Fixed: Leafref optimization does not work for ordered-by user but was not enforced
 * Fixed: [Check min/max-elements of a list that is the last child](https://github.com/clicon/clixon/pull/723)
 * Fixed: Error accessing xmldb files when cache mode is inmem
 * Fixed typo: Changed default value of CLICON_XMLDB_CACHE_STATUS from `file_inmem` to `file-inmem`

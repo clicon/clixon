@@ -451,6 +451,13 @@ leafref_opt_search_detect(cxobj **xvec,
         }
     }
     if (i == xlen && x0 != NULL && xml_parent(x0) && xml_spec(x0)){
+        /* Binary search requires the list/leaf-list to be ordered-by system: */
+        if (is_list){
+            if (yang_is_ordered_by_user(y0p))
+                goto done;
+        }
+        else if (yang_is_ordered_by_user(y0))
+            goto done;
         /* Binary search covers all siblings, but xvec may be a subset filtered by
          * xpath predicates, eg ../iface[enabled='true']/name
          */
