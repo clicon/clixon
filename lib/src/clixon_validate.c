@@ -88,17 +88,23 @@
 #ifdef LEAFREF_OPTIMIZE
 
 /* Global cache data only directly used in validate_leafref()
+ *
+ * A small set cache: LEAFREF_OPT_NSLOTS slots, LRU-evicted, absorb any interleaving.
  */
+#define LEAFREF_OPT_NSLOTS 16
+
 struct leafref_opt {
-    yang_stmt *lc_cache_yang;  /* YANG of leafref xml node*/
-    cxobj     *lc_cache_x0;    /* leafref xml node */
-    cxobj    **lc_cache_xvec;
-    size_t     lc_cache_xlen;
-    char      *lc_cache_xpath; /* Cached xpath to distinguish union branches */
-    int        lc_bin_search;  /* Result is binary searchable */
-    cxobj     *lc_bin_x0;      /* First object hit, derive y and parent */
+    yang_stmt  *lc_cache_yang;  /* YANG of leafref xml node*/
+    cxobj      *lc_cache_x0;    /* leafref xml node */
+    cxobj     **lc_cache_xvec;
+    size_t      lc_cache_xlen;
+    const char *lc_cache_xpath; /* Cached xpath to distinguish union branches */
+    int         lc_bin_search;  /* Result is binary searchable */
+    cxobj      *lc_bin_x0;      /* First object hit, derive y and parent */
+    uint64_t    lc_age;         /* LRU tick, for eviction choice */
 };
-struct leafref_opt leafref_opt = {0,};
+static struct leafref_opt leafref_opt_cache[LEAFREF_OPT_NSLOTS] = {0,};
+static uint64_t leafref_opt_tick = 0;
 
 #endif
 
@@ -226,10 +232,10 @@ validate_leafref_err(char      *xpath,
  * @retval     0     No cache hit
  */
 static int
-leafref_opt_cache_check(cxobj *xp,
-                        cxobj *xpc,
-                        char  *xpath,
-                        int    check)
+leafref_opt_cache_check(cxobj      *xp,
+                        cxobj      *xpc,
+                        const char *xpath,
+                        int         check)
 {
     if (check && xp == xpc)
         return 1;
@@ -255,11 +261,13 @@ leafref_opt_free(struct leafref_opt *lc)
     lc->lc_cache_xpath = NULL;
     lc->lc_bin_search = 0;
     lc->lc_bin_x0 = NULL;
+    lc->lc_age = 0;
     return 0;
 }
 
-/*! Re-instate cache, after leafref yang/path change
+/*! Re-instate one cache slot, after leafref yang/path change
  *
+ * @param[in]  lc    Cache slot to (re-)populate
  * @param[in]  ys    Cached YANG node
  * @param[in]  xt    Cached XML node
  * @param[in]  xpath Cached xpath string (pointer, not copied)
@@ -268,18 +276,20 @@ leafref_opt_free(struct leafref_opt *lc)
  * @retval     0     OK
  */
 static int
-leafref_opt_cache_new(yang_stmt *ys,
-                      cxobj     *xt,
-                      char      *xpath,
-                      cxobj    **xvec,
-                      size_t     xlen)
+leafref_opt_cache_new(struct leafref_opt *lc,
+                      yang_stmt          *ys,
+                      cxobj              *xt,
+                      const char         *xpath,
+                      cxobj             **xvec,
+                      size_t              xlen)
 {
-    leafref_opt_free(&leafref_opt);
-    leafref_opt.lc_cache_yang = ys;
-    leafref_opt.lc_cache_x0 = xt;
-    leafref_opt.lc_cache_xpath = xpath;
-    leafref_opt.lc_cache_xvec = xvec;
-    leafref_opt.lc_cache_xlen = xlen;
+    leafref_opt_free(lc);
+    lc->lc_cache_yang = ys;
+    lc->lc_cache_x0 = xt;
+    lc->lc_cache_xpath = xpath;
+    lc->lc_cache_xvec = xvec;
+    lc->lc_cache_xlen = xlen;
+    lc->lc_age = ++leafref_opt_tick;
     return 0;
 }
 
@@ -300,6 +310,58 @@ leafref_opt_count(cxobj     *xp,
         if (xml_spec(x) == ys)
             n++;
     return n;
+}
+
+/*! Find a cache slot for yt/xpath whose cached XML ancestor matches xt
+ *
+ * @param[in]  yt    YANG of leafref xml node
+ * @param[in]  xt    XML leafref node to validate
+ * @param[in]  xpath Leafref path expression
+ * @param[out] lcp   Matching cache slot (age bumped), or NULL if no hit
+ * @retval     0     OK (lcp set or NULL)
+ * @retval    -1     Error
+ */
+static int
+leafref_opt_cache_find(yang_stmt           *yt,
+                       cxobj               *xt,
+                       const char          *xpath,
+                       struct leafref_opt **lcp)
+{
+    struct leafref_opt *lc;
+    int                 i;
+    int                 ret;
+
+    *lcp = NULL;
+    for (i = 0; i < LEAFREF_OPT_NSLOTS; i++){
+        lc = &leafref_opt_cache[i];
+        if (yt != lc->lc_cache_yang ||
+            lc->lc_cache_x0 == NULL ||
+            lc->lc_cache_xpath == NULL ||
+            strcmp(xpath, lc->lc_cache_xpath) != 0)
+            continue;
+        if ((ret = leafref_opt_cache_check(xt, lc->lc_cache_x0, xpath, 0)) < 0)
+            return -1;
+        if (ret == 1){
+            lc->lc_age = ++leafref_opt_tick;
+            *lcp = lc;
+            return 0;
+        }
+    }
+    return 0;
+}
+
+/*! Pick the least-recently-used slot to evict for a new cache entry
+ */
+static struct leafref_opt *
+leafref_opt_cache_lru(void)
+{
+    struct leafref_opt *lc0 = &leafref_opt_cache[0];
+    int                 i;
+
+    for (i = 1; i < LEAFREF_OPT_NSLOTS; i++)
+        if (leafref_opt_cache[i].lc_age < lc0->lc_age)
+            lc0 = &leafref_opt_cache[i];
+    return lc0;
 }
 
 /*! Detect if binary search can be used
@@ -577,7 +639,10 @@ leafref_opt_init(clixon_handle h)
 int
 leafref_opt_exit(clixon_handle h)
 {
-    leafref_opt_free(&leafref_opt);
+    int i;
+
+    for (i = 0; i < LEAFREF_OPT_NSLOTS; i++)
+        leafref_opt_free(&leafref_opt_cache[i]);
     return 0;
 }
 
@@ -637,6 +702,7 @@ validate_leafref(cxobj     *xt,
 #ifdef LEAFREF_OPTIMIZE
     int        ret;
     int        cachehit = 0;
+    struct leafref_opt *lcp = NULL;
 #endif
 
     /* require instance */
@@ -666,17 +732,12 @@ validate_leafref(cxobj     *xt,
     if (xml_nsctx_yang(yt, &nsc) < 0)
         goto done;
 #ifdef LEAFREF_OPTIMIZE
-    if (yt == leafref_opt.lc_cache_yang &&
-        leafref_opt.lc_cache_x0 &&
-        leafref_opt.lc_cache_xpath &&
-        strcmp(xpath, leafref_opt.lc_cache_xpath) == 0){
-        if ((ret = leafref_opt_cache_check(xt, leafref_opt.lc_cache_x0, xpath, 0)) < 0)
-            goto done;
-        if (ret == 1){
-            xvec = leafref_opt.lc_cache_xvec;
-            xlen = leafref_opt.lc_cache_xlen;
-            cachehit = 1;
-        }
+    if (leafref_opt_cache_find(yt, xt, xpath, &lcp) < 0)
+        goto done;
+    if (lcp){
+        xvec = lcp->lc_cache_xvec;
+        xlen = lcp->lc_cache_xlen;
+        cachehit = 1;
     }
 #endif /* LEAFREF_OPTIMIZE */
     if (xvec == NULL)
@@ -688,17 +749,18 @@ validate_leafref(cxobj     *xt,
      * another list entry, see https://github.com/clicon/clixon/issues/683
      */
     if (!cachehit){
-        if (leafref_opt_cache_new(yt, xt, xpath, xvec, xlen) < 0)
+        lcp = leafref_opt_cache_lru();
+        if (leafref_opt_cache_new(lcp, yt, xt, xpath, xvec, xlen) < 0)
             goto done;
-        leafref_opt.lc_bin_search = 0;
-        leafref_opt.lc_bin_x0 = NULL;
+        lcp->lc_bin_search = 0;
+        lcp->lc_bin_x0 = NULL;
         if (leafref_opt_search_detect(xvec, xlen,
-                                      &leafref_opt.lc_bin_search,
-                                      &leafref_opt.lc_bin_x0) < 0)
+                                      &lcp->lc_bin_search,
+                                      &lcp->lc_bin_x0) < 0)
             goto done;
     }
-    if (leafref_opt.lc_bin_search){
-        if ((ret = leafref_opt_search(xpath, xt, leafref_opt.lc_bin_x0, ytype, xret)) < 0)
+    if (lcp->lc_bin_search){
+        if ((ret = leafref_opt_search(xpath, xt, lcp->lc_bin_x0, ytype, xret)) < 0)
             goto done;
         if (ret == 0)
             goto fail;
@@ -725,7 +787,7 @@ validate_leafref(cxobj     *xt,
     if (nsc)
         xml_nsctx_free(nsc);
 #ifdef LEAFREF_OPTIMIZE
-    if (xvec != leafref_opt.lc_cache_xvec)
+    if (lcp == NULL || xvec != lcp->lc_cache_xvec)
         free(xvec);
 #else
     if (xvec)
@@ -2272,7 +2334,7 @@ validate_leaf_type1(clixon_handle h,
 
 /*! Incremental-aware must-expression loop for a single XML node
  *
- * Iterates over all Y_MUST children of @p yt and evaluates each XPath.
+ * Iterates over all children of yt and for each child with type Y_MUST, evaluates each XPath.
  * A must is skipped when its cached depth shows the relevant ancestor is unchanged.
  * @param[in]  h      Clixon handle
  * @param[in]  xt     XML node being validated
@@ -2284,11 +2346,11 @@ validate_leaf_type1(clixon_handle h,
  * @retval    -1      Error
  */
 static int
-validate_musts1(clixon_handle h,
-                cxobj        *xt,
-                yang_stmt    *yt,
-                int           incrml,
-                cxobj       **xret)
+validate_musts(clixon_handle h,
+               cxobj        *xt,
+               yang_stmt    *yt,
+               int           incrml,
+               cxobj       **xret)
 {
     int        retval   = -1;
     yang_stmt *yc;
@@ -2354,7 +2416,6 @@ validate_musts1(clixon_handle h,
                 goto done;
             }
             cprintf(cb, "Failed MUST xpath '%s'", xpath);
-#if 1
             if (ye)
                 cprintf(cb, " %s ", yang_argument_get(ye));
             if (validate_errmsg(&cb, xt, yt) < 0)
@@ -2362,13 +2423,6 @@ validate_musts1(clixon_handle h,
             if (xret && netconf_operation_failed_xml(xret, "application",
                                              cbuf_get(cb)) < 0)
                 goto done;
-#else
-            cprintf(cb, "Failed MUST xpath '%s' of '%s' in module %s",
-                    xpath, xml_name(xt), yang_argument_get(ys_module(yt)));
-            if (xret && netconf_operation_failed_xml(xret, "application",
-                                             ye?yang_argument_get(ye):cbuf_get(cb)) < 0)
-                goto done;
-#endif
             goto fail;
         }
         if (nsc){
@@ -2504,7 +2558,7 @@ xml_yang_validate_all1(clixon_handle h,
             break;
         }
         /* must expressions */
-        if ((ret = validate_musts1(h, xt, yt, incrml, xret)) < 0)
+        if ((ret = validate_musts(h, xt, yt, incrml, xret)) < 0)
             goto done;
         if (ret == 0)
             goto fail;

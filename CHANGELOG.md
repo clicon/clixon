@@ -24,6 +24,7 @@ Expected: January 2027
 
 ### Features
 
+* Improved leafref optimization by having a set of caches to avoid cache-thrashing of interleaved statements.
 * Extended NETTCONF (non-standard) depth support with multiple matches (eg XPath union)
 * Sanity check YANG leaf default values
 * Added server-side timeout for notifications to protect against slow, suspended or orphaned subscribers

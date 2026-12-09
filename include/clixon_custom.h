@@ -231,29 +231,35 @@
  */
 #define STARTUP_COMMIT_REORDER
 
-/*! Optimize validation of leafrefs by doing an XPath cache and binary search
+/*! Optimize validation of leafrefs by doing an XPath cache set and binary search
  *
- * 1) First a cache is used for XPath lookup
+ * First a cache is used for XPath lookup
  * If a path is ../, ../../ etc, keep a cache of previous results
  * If the same, yang/xpath is used, see if the xml object have a common parent,
  * for ../ one level up, for ../../ two levels up, etc
  * If they match, re-use the result of the previous call.
  * This avoids costly XPath lookups if the number of results is large
- * Caveats:
- * 1.1) There is only one cache.
- *      Two leafref placed after each other invalidates the cache
- * 1.2) This assumes that an XPath beginning ../ does not change result
+ * The cache has LEAFREF_OPT_NSLOTS slots (LRU-evicted), not just one: distinct
+ * leafref statements (different YANG schema nodes) are typically validated
+ * interleaved as the XML tree is walked, so a single-slot cache would be
+ * evicted by every other leafref type before it can be reused. Several slots
+ * let that interleaving be absorbed instead of forcing a full XPath re-lookup
+ * on almost every call.
+ * Caveats: This assumes an XPath beginning ../ does not change result
  * if ../ is removed. One could probably construct an XPath that does not
  * behave like this.
  * This is in validation code only, not generic XPath
  *
- * 2) Second, binary instead of linear search is done for results
+ * Second, binary instead of linear search is done for results
  * If a result of an XPath lookup contain elements that are part of the same
  * LEAFLIST or LIST AND that list is ordered-by-system, then one can
  * use binary search on that list instead of linear.
  * Caveat: to find out whether all elements are one list a relatively costly
  * loop is made once per yang, this could possibly change and the loop could
  * be improved.
+ * Caveat: leafref_opt_search_detect() does not currently check ordered-by
+ * system itself, only that all elements share the same YANG node and
+ * parent/grandparent; see VALIDATE_PERF_FINDINGS.md.
  */
 #define LEAFREF_OPTIMIZE
 
