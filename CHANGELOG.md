@@ -84,10 +84,11 @@ Developers may need to change their code
 
 ### Corrected Bugs
 
+* Fixed: [Leafref binary search accepts entries excluded by xpath predicates](https://github.com/clicon/clixon/issues/669)
 * Fixed: Leafref optimization does not work for ordered-by user but was not enforced
 * Fixed: [Check min/max-elements of a list that is the last child](https://github.com/clicon/clixon/pull/723)
 * Fixed: Error accessing xmldb files when cache mode is inmem
-* Fixed typo: Changed default value of CLICON_XMLDB_CACHE_STATUS from `file_inmem` to `file-inmem`
+* Fixed: Typo: Changed default value of CLICON_XMLDB_CACHE_STATUS from `file_inmem` to `file-inmem`
 * Fixed: [Poll() event handling introduced in 7.4 may leave a zombie](https://github.com/clicon/clixon/issues/604)
 * Fixed: [RESTCONF depth query attribute broken](https://github.com/clicon/clixon/issues/718)
 * Fixed: [Intermittent Wrong NACM Decisions](https://github.com/clicon/clixon/issues/698)
@@ -103,7 +104,6 @@ Developers may need to change their code
 * Fixed: [CLI expand issue with leafrefs using predicates](https://github.com/clicon/clixon/issues/706)
 * Fixed: [Mandatory leaf deletion is incorrectly accepted when a sibling list entry exists](https://github.com/clicon/clixon/issues/704)
 * Fixed: [CLI: Leafref tab-completion fails when entry key value contains literal '/'. (ie name='e/0')](https://github.com/clicon/clixon/issues/699)
-* Fixed: [Leafref binary search accepts entries excluded by xpath predicates](https://github.com/clicon/clixon/issues/669)
 
 ## 7.9.0
 25 September 2027

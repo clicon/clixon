@@ -295,6 +295,9 @@ leafref_opt_cache_new(struct leafref_opt *lc,
 
 /*! Count children of xp with yang spec ys
  *
+ * Children are kept sorted primarily by yang_order(), so all children
+ * sharing a schema node are contiguous: binary search locates that yang order.
+ * and then it is widened linearly upwards and downwards.
  * @param[in]  xp  XML parent
  * @param[in]  ys  Yang spec of children to count
  * @retval     n   Number of children
@@ -303,13 +306,46 @@ static size_t
 leafref_opt_count(cxobj     *xp,
                   yang_stmt *ys)
 {
-    cxobj  *x = NULL;
-    size_t  n = 0;
+    int        n = xml_child_nr(xp);
+    int        yi;
+    int        lo, hi, mid;
+    int        found = -1;
+    int        i;
+    size_t     cnt = 0;
+    yang_stmt *y;
 
-    while ((x = xml_child_each(xp, x, CX_ELMNT)) != NULL)
-        if (xml_spec(x) == ys)
-            n++;
-    return n;
+    if (n == 0 || (yi = yang_order(ys)) < -1)
+        return 0;
+    lo = 0;
+    hi = n - 1;
+    while (lo <= hi){
+        mid = (lo + hi) / 2;
+        if ((y = xml_spec(xml_child_i(xp, mid))) == NULL)
+            break;
+        if (yang_order(y) == yi){
+            found = mid;
+            break;
+        }
+        else if (yang_order(y) < yi)
+            lo = mid + 1;
+        else
+            hi = mid - 1;
+    }
+    if (found < 0)
+        return 0;
+    for (i = found; i >= 0; i--){
+        if ((y = xml_spec(xml_child_i(xp, i))) == NULL || yang_order(y) != yi)
+            break;
+        if (y == ys)
+            cnt++;
+    }
+    for (i = found + 1; i < n; i++){
+        if ((y = xml_spec(xml_child_i(xp, i))) == NULL || yang_order(y) != yi)
+            break;
+        if (y == ys)
+            cnt++;
+    }
+    return cnt;
 }
 
 /*! Find a cache slot for yt/xpath whose cached XML ancestor matches xt
@@ -747,9 +783,10 @@ validate_leafref(cxobj     *xt,
         cachehit = 1;
     }
 #endif /* LEAFREF_OPTIMIZE */
-    if (xvec == NULL)
+    if (xvec == NULL){
         if (xpath_vec(xt, nsc, "%s", &xvec, &xlen, xpath) < 0)
             goto done;
+    }
 #ifdef LEAFREF_OPTIMIZE
     /* On cache miss the cache must be renewed, also if yang and xpath are the same:
      * the same leafref may resolve to other instances in another context, eg
