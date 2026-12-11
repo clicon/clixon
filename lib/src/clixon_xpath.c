@@ -1687,6 +1687,8 @@ xpath2xml_nserr(const char *prefix,
  * @param[in]  nsc     Namespace context for XPath
  * @param[in]  x0      XML tree so far
  * @param[in]  create  If set create nsc
+ * @param[in]  h       Clixon handle, or NULL to skip lookup and mounting of mount-points
+ * @param[in]  mnt_cb  Callback to mount a mount-point which is not yet mounted, or NULL
  * @param[out] xbotp   Resulting xml tree (end of XPath) (optional)
  * @param[out] xerr    Netconf error message (if retval=0)
  * @retval     1       OK
@@ -1695,14 +1697,16 @@ xpath2xml_nserr(const char *prefix,
  * @see xpath_traverse_canonical
  */
 static int
-xpath2xml_traverse(xpath_tree *xs,
-                   cvec       *nsc,
-                   cxobj      *x0,
-                   yang_stmt  *y0,
-                   int         create,
-                   cxobj     **xbotp,
-                   yang_stmt **ybotp,
-                   cxobj     **xerr)
+xpath2xml_traverse(xpath_tree        *xs,
+                   cvec              *nsc,
+                   cxobj             *x0,
+                   yang_stmt         *y0,
+                   int                create,
+                   clixon_handle      h,
+                   api_path_mnt_cb_t  mnt_cb,
+                   cxobj            **xbotp,
+                   yang_stmt        **ybotp,
+                   cxobj            **xerr)
 {
     int        retval = -1;
     char      *name;
@@ -1711,6 +1715,7 @@ xpath2xml_traverse(xpath_tree *xs,
     char      *ns = NULL;
     cxobj     *xc;
     yang_stmt *yspec;
+    yang_stmt *ymspec;
     yang_stmt *ymod;
     yang_stmt *yc;
     int        ret;
@@ -1735,7 +1740,25 @@ xpath2xml_traverse(xpath_tree *xs,
         if ((ret = yang_schema_mount_point(y0)) < 0)
             goto done;
         if (ret == 1){ /* mnt-point */
-            if (yang_mount_get_yspec_any(y0, &yspec) == 1){
+            /* Prefer the yspec of this specific mount-point: an already mounted one, or one
+             * mounted by the callback. Only if that gives nothing, use the yspec of any
+             * mount-point, which may belong to another mount-point with other YANG modules */
+            ymspec = NULL;
+            if (h != NULL){
+                if (xml_yang_mount_get(h, x0, NULL, NULL, &ymspec) < 0)
+                    goto done;
+                if (ymspec == NULL && mnt_cb != NULL){
+                    if ((ret = mnt_cb(h, x0, &ymspec, xerr)) < 0)
+                        goto done;
+                    if (ret == 0)
+                        goto fail;
+                }
+            }
+            if (ymspec == NULL &&
+                yang_mount_get_yspec_any(y0, &ymspec) != 1)
+                ymspec = NULL;
+            if (ymspec != NULL){
+                yspec = ymspec;
                 if (namespace==NULL && create){
                     if ((ymod = yang_find_module_by_prefix_yspec(yspec, prefix)) != NULL){
                         namespace = yang_find_mynamespace(ymod);
@@ -1817,7 +1840,7 @@ xpath2xml_traverse(xpath_tree *xs,
         break;
     }
     if (xs->xs_c0){
-        if ((ret = xpath2xml_traverse(xs->xs_c0, nsc, x0, y0, create, xbotp, ybotp, xerr)) < 0)
+        if ((ret = xpath2xml_traverse(xs->xs_c0, nsc, x0, y0, create, h, mnt_cb, xbotp, ybotp, xerr)) < 0)
             goto done;
         if (ret == 0){
             goto fail;
@@ -1826,7 +1849,7 @@ xpath2xml_traverse(xpath_tree *xs,
     if (xs->xs_c1){
         x0 = *xbotp;
         y0 = *ybotp;
-        if ((ret = xpath2xml_traverse(xs->xs_c1, nsc, x0, y0, create, xbotp, ybotp, xerr)) < 0)
+        if ((ret = xpath2xml_traverse(xs->xs_c1, nsc, x0, y0, create, h, mnt_cb, xbotp, ybotp, xerr)) < 0)
             goto done;
         if (ret == 0){
             goto fail;
@@ -1839,6 +1862,71 @@ xpath2xml_traverse(xpath_tree *xs,
     retval = 1;
  done:
     clixon_debug(CLIXON_DBG_XPATH | CLIXON_DBG_DETAIL, "retval:%d", retval);
+    return retval;
+ fail:
+    retval = 0;
+    goto done;
+}
+
+/*! Create xml tree from restricted XPath, with lookup and mounting of mount-points
+ *
+ * Create an XML tree from "scratch" using XPath.
+ * If the XPath goes below a mount-point, the yang-spec of that specific mount-point is used:
+ * an already mounted one, or one mounted by mnt_cb. Only if neither exists, the yang-spec of any
+ * mounted mount-point is used.
+ * @param[in]     xpath   (Absolute) XPath
+ * @param[in]     nsc     Namespace context of xpath, if it is empty
+ * @param[in,out] xtop    Incoming XML tree
+ * @param[in]     ytop    Yang spec for xtop
+ * @param[in]     create  If set, accept empty nsc and create new namespace bindings
+ * @param[in]     h       Clixon handle, or NULL to only use the yang-spec of any mount-point
+ * @param[in]     mnt_cb  Callback to mount a mount-point which is not yet mounted, or NULL
+ * @param[out]    xbotp   Resulting xml tree (end of XPath) (optional)
+ * @param[out]    ybotp   Yang spec matching xpathp
+ * @param[out]    xerr    Netconf error message (if retval=0)
+ * @retval        1       OK
+ * @retval        0       Invalid XPath
+ * @retval       -1       Fatal error, clixon_err called
+ * @see xpath2xml
+ * @see api_path2xml_mnt
+ */
+int
+xpath2xml_mnt(const char         *xpath,
+              cvec               *nsc,
+              cxobj              *xtop,
+              yang_stmt          *ytop,
+              int                 create,
+              clixon_handle       h,
+              api_path_mnt_cb_t   mnt_cb,
+              cxobj             **xbotp,
+              yang_stmt         **ybotp,
+              cxobj             **xerr)
+{
+    int         retval = -1;
+    cbuf       *cberr = NULL;
+    xpath_tree *xpt = NULL;
+
+    clixon_debug(CLIXON_DBG_XPATH | CLIXON_DBG_DETAIL, "xpath:%s", xpath);
+    if ((cberr = cbuf_new()) == NULL){
+        clixon_err(OE_UNIX, errno, "cbuf_new");
+        goto done;
+    }
+    if (*xpath != '/'){
+        cprintf(cberr, "Invalid absolute XPath: %s (must start with '/')", xpath);
+        if (xerr && netconf_invalid_value_xml(xerr, "application", cbuf_get(cberr)) < 0)
+            goto done;
+        goto fail;
+    }
+    /* Parse input XPath into an xpath-tree */
+    if (xpath_parse(xpath, &xpt) < 0)
+        goto done;
+    if ((retval = xpath2xml_traverse(xpt, nsc, xtop, ytop, create, h, mnt_cb, xbotp, ybotp, xerr)) < 1)
+        goto done;
+ done:
+    if (xpt)
+        xpath_tree_free(xpt);
+    if (cberr)
+        cbuf_free(cberr);
     return retval;
  fail:
     retval = 0;
@@ -1861,6 +1949,7 @@ xpath2xml_traverse(xpath_tree *xs,
  * @retval       -1       Fatal error, clixon_err called
  * @see api_path2xml
  * @see xml2xpath
+ * @see xpath2xml_mnt  which also looks up and mounts the yang-spec of mount-points
  * @note xpath is restricted to absolute paths, and simple expressions, eg as "node-identifier"
  */
 int
@@ -1873,40 +1962,14 @@ xpath2xml(const char *xpath,
           yang_stmt **ybotp,
           cxobj     **xerr)
 {
-    int         retval = -1;
-    cbuf       *cberr = NULL;
-    xpath_tree *xpt = NULL;
-
-    clixon_debug(CLIXON_DBG_XPATH | CLIXON_DBG_DETAIL, "xpath:%s", xpath);
-    if ((cberr = cbuf_new()) == NULL){
-        clixon_err(OE_UNIX, errno, "cbuf_new");
-        goto done;
-    }
-    if (*xpath != '/'){
-        cprintf(cberr, "Invalid absolute XPath: %s (must start with '/')", xpath);
-        if (xerr && netconf_invalid_value_xml(xerr, "application", cbuf_get(cberr)) < 0)
-            goto done;
-        goto fail;
-    }
-    /* Parse input XPath into an xpath-tree */
-    if (xpath_parse(xpath, &xpt) < 0)
-        goto done;
-    if ((retval = xpath2xml_traverse(xpt, nsc, xtop, ytop, create, xbotp, ybotp, xerr)) < 1)
-        goto done;
- done:
-    if (xpt)
-        xpath_tree_free(xpt);
-    if (cberr)
-        cbuf_free(cberr);
-    return retval;
- fail:
-    retval = 0;
-    goto done;
+    return xpath2xml_mnt(xpath, nsc, xtop, ytop, create, NULL, NULL, xbotp, ybotp, xerr);
 }
 
 /*! Translate from xml absolute xpath to restconf api-path
  *
  * Note currently not "native" function, uses xpath2xml + xml2api_path
+ * @note Uses the yang-spec of any mounted mount-point below mount-points, see xpath2xml_mnt
+ *       to look up or mount the specific one, and xml2api_path on the resulting tree
  * @param[in]     xpath    (Absolute) XPath
  * @param[in]     nsc      Namespace context of xpath
  * @param[out]    api_path api-path (use free() to deallocate)
