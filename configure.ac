@@ -356,9 +356,13 @@ AC_MSG_RESULT(checking grpc is enabled: $enable_grpc)
 if test "$enable_grpc" = "yes"; then
    AC_CHECK_LIB(protobuf-c, protobuf_c_message_pack,, AC_MSG_ERROR([libprotobuf-c is required for gRPC]))
    AC_CHECK_HEADERS(protobuf-c/protobuf-c.h,[], AC_MSG_ERROR([protobuf-c headers are missing]))
-   AC_CHECK_PROG(PROTOC_C, protoc-c, protoc-c)
-   if test -z "$PROTOC_C"; then
-      AC_MSG_ERROR([protoc-c is required to compile .proto files for gRPC])
+   AC_CHECK_PROG(PROTOC, protoc, protoc)
+   if test -z "$PROTOC"; then
+      AC_MSG_ERROR([protoc is required to compile .proto files for gRPC])
+   fi
+   AC_CHECK_PROG(PROTOC_GEN_C, protoc-gen-c, protoc-gen-c)
+   if test -z "$PROTOC_GEN_C"; then
+      AC_MSG_ERROR([protoc-gen-c (protobuf-c-compiler) is required for gRPC])
    fi
 fi
 

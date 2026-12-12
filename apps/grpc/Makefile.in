@@ -86,8 +86,8 @@ endif
 
 INCLUDES	= -I. -I$(top_srcdir)/lib/clixon -I$(top_srcdir)/lib/src -I$(top_srcdir)/lib -I$(top_srcdir)/include -I$(top_srcdir) @INCLUDES@
 
-# protoc-c compiler for .proto -> .pb-c.{c,h}
-PROTOC_C	= protoc-c
+# protoc with protoc-gen-c plugin (protobuf-c) for .proto -> .pb-c.{c,h}
+PROTOC		= @PROTOC@
 PROTO_INCDIR	= /usr/include
 
 # Application
@@ -115,11 +115,11 @@ all:	 $(ALL_PROTO_SRC) $(APPL)
 # Generate C code from google well-known .proto types
 google/protobuf/%.pb-c.c google/protobuf/%.pb-c.h: $(PROTO_INCDIR)/google/protobuf/%.proto
 	@mkdir -p google/protobuf
-	$(PROTOC_C) --c_out=. -I $(PROTO_INCDIR) $<
+	$(PROTOC) --c_out=. -I $(PROTO_INCDIR) $<
 
 # Generate C code from gNMI .proto files
 %.pb-c.c %.pb-c.h: proto/%.proto $(GOOGLE_PROTO_SRC)
-	$(PROTOC_C) --c_out=. -I proto -I $(PROTO_INCDIR) $<
+	$(PROTOC) --c_out=. -I proto -I $(PROTO_INCDIR) $<
 
 # Dependency of clixon library (LIBDEPS)
 $(top_srcdir)/lib/src/$(CLIXON_LIB):

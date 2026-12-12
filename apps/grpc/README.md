@@ -9,7 +9,7 @@ To configure::
 
    ./configure --enable-grpc
 
-Extra requirement: protobuf (libprotobuf-c-dev and protobuf-c-compiler)
+Extra requirement: protobuf (libprotobuf-c-dev, protobuf-c-compiler, protobuf-compiler and libprotobuf-dev)
 proto/gNMI proto specifications imported from openconfig/gnmi
 Also assume google well-known .proto types
 
