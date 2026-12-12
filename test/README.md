@@ -204,6 +204,12 @@ agentXSocket    unix:/var/run/snmp.sock
 agentxperms     777 777
 ```
 
+## gRPC/gNMI
+
+The test requires:
+- grpcurl, see https://github.com/fullstorydev/grpcurl (dont use snap on ubuntu it does not have host access)
+- gnmic, see https://get-gnmic.openconfig.net
+
 ## Known issues
 
 [Workaround: Unicode double-quote in iana-if-type@2022-03-07.yang](https://github.com/clicon/clixon/issues/315)

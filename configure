@@ -650,7 +650,8 @@ ac_subst_vars='LTLIBOBJS
 LIBOBJS
 CLICON_GROUP
 CLICON_USER
-PROTOC_C
+PROTOC_GEN_C
+PROTOC
 CLIGEN_DIR
 CAT_BIN
 WC_BIN
@@ -5842,16 +5843,16 @@ else $as_nop
 fi
 
 done
-   # Extract the first word of "protoc-c", so it can be a program name with args.
-set dummy protoc-c; ac_word=$2
+   # Extract the first word of "protoc", so it can be a program name with args.
+set dummy protoc; ac_word=$2
 { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
 printf %s "checking for $ac_word... " >&6; }
-if test ${ac_cv_prog_PROTOC_C+y}
+if test ${ac_cv_prog_PROTOC+y}
 then :
   printf %s "(cached) " >&6
 else $as_nop
-  if test -n "$PROTOC_C"; then
-  ac_cv_prog_PROTOC_C="$PROTOC_C" # Let the user override the test.
+  if test -n "$PROTOC"; then
+  ac_cv_prog_PROTOC="$PROTOC" # Let the user override the test.
 else
 as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
 for as_dir in $PATH
@@ -5864,7 +5865,7 @@ do
   esac
     for ac_exec_ext in '' $ac_executable_extensions; do
   if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
-    ac_cv_prog_PROTOC_C="protoc-c"
+    ac_cv_prog_PROTOC="protoc"
     printf "%s\n" "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
     break 2
   fi
@@ -5874,18 +5875,63 @@ IFS=$as_save_IFS
 
 fi
 fi
-PROTOC_C=$ac_cv_prog_PROTOC_C
-if test -n "$PROTOC_C"; then
-  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $PROTOC_C" >&5
-printf "%s\n" "$PROTOC_C" >&6; }
+PROTOC=$ac_cv_prog_PROTOC
+if test -n "$PROTOC"; then
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $PROTOC" >&5
+printf "%s\n" "$PROTOC" >&6; }
 else
   { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
 printf "%s\n" "no" >&6; }
 fi
 
 
-   if test -z "$PROTOC_C"; then
-      as_fn_error $? "protoc-c is required to compile .proto files for gRPC" "$LINENO" 5
+   if test -z "$PROTOC"; then
+      as_fn_error $? "protoc is required to compile .proto files for gRPC" "$LINENO" 5
+   fi
+   # Extract the first word of "protoc-gen-c", so it can be a program name with args.
+set dummy protoc-gen-c; ac_word=$2
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
+printf %s "checking for $ac_word... " >&6; }
+if test ${ac_cv_prog_PROTOC_GEN_C+y}
+then :
+  printf %s "(cached) " >&6
+else $as_nop
+  if test -n "$PROTOC_GEN_C"; then
+  ac_cv_prog_PROTOC_GEN_C="$PROTOC_GEN_C" # Let the user override the test.
+else
+as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
+for as_dir in $PATH
+do
+  IFS=$as_save_IFS
+  case $as_dir in #(((
+    '') as_dir=./ ;;
+    */) ;;
+    *) as_dir=$as_dir/ ;;
+  esac
+    for ac_exec_ext in '' $ac_executable_extensions; do
+  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
+    ac_cv_prog_PROTOC_GEN_C="protoc-gen-c"
+    printf "%s\n" "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
+    break 2
+  fi
+done
+  done
+IFS=$as_save_IFS
+
+fi
+fi
+PROTOC_GEN_C=$ac_cv_prog_PROTOC_GEN_C
+if test -n "$PROTOC_GEN_C"; then
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: $PROTOC_GEN_C" >&5
+printf "%s\n" "$PROTOC_GEN_C" >&6; }
+else
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+fi
+
+
+   if test -z "$PROTOC_GEN_C"; then
+      as_fn_error $? "protoc-gen-c (protobuf-c-compiler) is required for gRPC" "$LINENO" 5
    fi
 fi
 
