@@ -1740,17 +1740,23 @@ xpath2xml_traverse(xpath_tree        *xs,
         if ((ret = yang_schema_mount_point(y0)) < 0)
             goto done;
         if (ret == 1){ /* mnt-point */
-            /* Use the yspec of any mounted mount-point. If none is mounted, let the callback
-             * mount this mount-point */
+            /* Prefer the yspec of this specific mount-point: an already mounted one, or one
+             * mounted by the callback. Only if that gives nothing, use the yspec of any
+             * mount-point, which may belong to another mount-point with other YANG modules */
             ymspec = NULL;
-            if (yang_mount_get_yspec_any(y0, &ymspec) != 1)
-                ymspec = NULL;
-            if (ymspec == NULL && h != NULL && mnt_cb != NULL){
-                if ((ret = mnt_cb(h, x0, &ymspec, xerr)) < 0)
+            if (h != NULL){
+                if (xml_yang_mount_get(h, x0, NULL, NULL, &ymspec) < 0)
                     goto done;
-                if (ret == 0)
-                    goto fail;
+                if (ymspec == NULL && mnt_cb != NULL){
+                    if ((ret = mnt_cb(h, x0, &ymspec, xerr)) < 0)
+                        goto done;
+                    if (ret == 0)
+                        goto fail;
+                }
             }
+            if (ymspec == NULL &&
+                yang_mount_get_yspec_any(y0, &ymspec) != 1)
+                ymspec = NULL;
             if (ymspec != NULL){
                 yspec = ymspec;
                 if (namespace==NULL && create){
@@ -1862,17 +1868,18 @@ xpath2xml_traverse(xpath_tree        *xs,
     goto done;
 }
 
-/*! Create xml tree from restricted XPath, with mounting of mount-points on demand
+/*! Create xml tree from restricted XPath, with lookup and mounting of mount-points
  *
  * Create an XML tree from "scratch" using XPath.
- * If the XPath goes below a mount-point, the yang-spec of any mounted mount-point is used. If no
- * mount-point is mounted, mnt_cb is called to mount it.
+ * If the XPath goes below a mount-point, the yang-spec of that specific mount-point is used:
+ * an already mounted one, or one mounted by mnt_cb. Only if neither exists, the yang-spec of any
+ * mounted mount-point is used.
  * @param[in]     xpath   (Absolute) XPath
  * @param[in]     nsc     Namespace context of xpath, if it is empty
  * @param[in,out] xtop    Incoming XML tree
  * @param[in]     ytop    Yang spec for xtop
  * @param[in]     create  If set, accept empty nsc and create new namespace bindings
- * @param[in]     h       Clixon handle, or NULL to not mount mount-points on demand
+ * @param[in]     h       Clixon handle, or NULL to only use the yang-spec of any mount-point
  * @param[in]     mnt_cb  Callback to mount a mount-point which is not yet mounted, or NULL
  * @param[out]    xbotp   Resulting xml tree (end of XPath) (optional)
  * @param[out]    ybotp   Yang spec matching xpathp
@@ -1942,7 +1949,7 @@ xpath2xml_mnt(const char         *xpath,
  * @retval       -1       Fatal error, clixon_err called
  * @see api_path2xml
  * @see xml2xpath
- * @see xpath2xml_mnt  which also mounts mount-points on demand
+ * @see xpath2xml_mnt  which also looks up and mounts the yang-spec of mount-points
  * @note xpath is restricted to absolute paths, and simple expressions, eg as "node-identifier"
  */
 int
@@ -1961,7 +1968,8 @@ xpath2xml(const char *xpath,
 /*! Translate from xml absolute xpath to restconf api-path
  *
  * Note currently not "native" function, uses xpath2xml + xml2api_path
- * @note Does not mount mount-points on demand, see xpath2xml_mnt
+ * @note Uses the yang-spec of any mounted mount-point below mount-points, see xpath2xml_mnt
+ *       to look up or mount the specific one, and xml2api_path on the resulting tree
  * @param[in]     xpath    (Absolute) XPath
  * @param[in]     nsc      Namespace context of xpath
  * @param[out]    api_path api-path (use free() to deallocate)
