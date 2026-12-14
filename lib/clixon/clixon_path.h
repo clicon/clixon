@@ -104,6 +104,9 @@ int api_path2xml_mnt(const char *api_path, yang_stmt *yspec, cxobj *xtop,
                      yang_class nodeclass, int strict,
                      api_path_mnt_cb_t mnt_cb, void *arg,
                      cxobj **xpathp, yang_stmt **ypathp, cxobj **xerr);
+int xpath2xml_mnt(const char *xpath, cvec *nsc, cxobj *xtop, yang_stmt *ytop, int create,
+                  clixon_handle h, api_path_mnt_cb_t mnt_cb,
+                  cxobj **xbotp, yang_stmt **ybotp, cxobj **xerr);
 int xml2api_path_one(cxobj *x, cbuf *cb);
 int xml2api_path(cxobj *x, uint16_t flag, cbuf *cb);
 int clixon_xml_find_api_path(cxobj *xt, yang_stmt *yt, cxobj ***xvec, int *xlen, const char *format,

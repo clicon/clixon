@@ -138,6 +138,18 @@ expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS>
 new "netconf config-path-info path only in revision 2023-01-01, 2024-01-01 element, expect error"
 expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><api-path>$MNT0/clixon-mount0:extra/value</api-path></config-path-info></rpc>" "<error-tag>unknown-element</error-tag>"
 
+if [ $BE -ne 0 ]; then
+    new "restart backend, nothing is mounted"
+    stop_backend -f $cfg
+    start_backend -s init -f $cfg -- -m clixon-mount0 -M urn:example:mount0 -R
+fi
+
+new "wait backend"
+wait_backend
+
+new "netconf config-path-info xpath below mount-point, empty datastore"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><xpath>$XMNT0/m0:mymount0/m0:mylist0[m0:name0='a']</xpath>$NSC</config-path-info></rpc>" "<module xmlns=\"http://clicon.org/lib\">clixon-mount0</module>"
+
 # 2. Another mount-point with other YANG is mounted
 new "Add mount-point 2023-01-01 only"
 expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><edit-config><target><candidate/></target><config><top xmlns=\"urn:example:clixon\"><mylist><name>2023-01-01</name><mnt/></mylist></top></config></edit-config></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"

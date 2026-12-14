@@ -1097,7 +1097,8 @@ from_client_config_path_info(clixon_handle h,
                 goto done;
             }
         }
-        if ((ret = xpath2xml(xpath0, nsc0, xtop, yspec0, create, &xbot, &ybot, &xerr)) < 0)
+        if ((ret = xpath2xml_mnt(xpath0, nsc0, xtop, yspec0, create,
+                                 h, config_path_info_mount_cb, &xbot, &ybot, &xerr)) < 0)
             goto done;
         if (ret == 0){
             if (clixon_xml2cbuf1(cbret, xerr, 0, 0, NULL, -1, 0, 0, WITHDEFAULTS_EXPLICIT) < 0)
