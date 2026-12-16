@@ -84,6 +84,7 @@ Developers may need to change their code
 
 ### Corrected Bugs
 
+* Fixed: syslog recursion guard in `clixon_log_str()` was shared between threads: lost syslog messages, or no syslog at all after a race
 * Fixed: [Leafref binary search accepts entries excluded by xpath predicates](https://github.com/clicon/clixon/issues/669)
 * Fixed: Leafref optimization does not work for ordered-by user but was not enforced
 * Fixed: [Check min/max-elements of a list that is the last child](https://github.com/clicon/clixon/pull/723)
