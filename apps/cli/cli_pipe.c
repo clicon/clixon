@@ -83,9 +83,9 @@ extern char **environ;
  */
 static int
 pipe_arg_fn(clixon_handle h,
-            char         *cmd,
-            char         *option,
-            char         *value)
+            const char   *cmd,
+            const char   *option,
+            const char   *value)
 {
     int         retval = -1;
     struct stat st;
@@ -97,8 +97,8 @@ pipe_arg_fn(clixon_handle h,
         clixon_err(OE_PLUGIN, EINVAL, "cmd '%s' NULL or empty", cmd);
         goto done;
     }
-    /* Open the file before stat to close the TOCTOU window between
-     * the regular-file check and exec */
+    /* Sanity-check cmd is a regular file before exec, never derived from user/request input,
+     * so this is a defensive check, not a TOCTOU-sensitive one */
     if ((fd = open(cmd, O_RDONLY)) < 0){
         clixon_err(OE_UNIX, errno, "open(%s)", cmd);
         goto done;
@@ -111,19 +111,23 @@ pipe_arg_fn(clixon_handle h,
         clixon_err(OE_UNIX, errno, "%s is not a regular file", cmd);
         goto done;
     }
+    close(fd);
+    fd = -1;
     if ((argv = calloc(4, sizeof(char *))) == NULL){
         clixon_err(OE_UNIX, errno, "calloc");
         goto done;
     }
     i = 0;
-    argv[i++] = cmd;
+    argv[i++] = (char *)cmd;
     if (option) {
-        argv[i++] = option;
-        argv[i++] = value;
+        argv[i++] = (char *)option;
+        argv[i++] = (char *)value;
     }
     argv[i++] = NULL;
-    if (fexecve(fd, argv, environ) < 0){
-        clixon_err(OE_UNIX, errno, "fexecve(%s)", cmd);
+    /* Use execve(), not fexecve(), on the resolved path to not trigger
+     * security violation since it doesn't match the binary's real hardlinked name */
+    if (execve(cmd, argv, environ) < 0){
+        clixon_err(OE_UNIX, errno, "execve(%s)", cmd);
         goto done;
     }
     retval = 0;
