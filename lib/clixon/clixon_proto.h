@@ -75,9 +75,20 @@ int clixon_msg_rcv10(int s, const char *descr, cbuf **msg, int *eof);
 int clixon_msg_send10(int s, const char *descr, cbuf *msg);
 int clixon_rpc10(int sock, const char *descr, cbuf *msgin, cbuf **msgret, int *eof);
 
+/* Called while an RPC reply is pending and watch_s is readable.
+ * @retval  0  Notification consumed, keep watching
+ * @retval >0  Stop watching, keep waiting for the RPC reply
+ * @retval <0  Abort the RPC wait
+ */
+typedef int (*clixon_watch_fn)(int watch_s, void *arg);
+
 /* NETCONF 1.1 */
 int clixon_msg_rcv11(int s, const char *descr, int intr, cbuf **msg, int *eof);
+int clixon_msg_rcv11_watch(int s, const char *descr, int intr, cbuf **msg, int *eof,
+                           int watch_s, clixon_watch_fn watch_fn, void *watch_arg);
 int clixon_rpc11(int sock, const char *descr, cbuf *msg, cbuf **msgret, int *eof);
+int clixon_rpc11_watch(int sock, const char *descr, cbuf *msg, cbuf **msgret, int *eof,
+                       int watch_s, clixon_watch_fn watch_fn, void *watch_arg);
 int clixon_msg_send11(int s, const char *descr, cbuf *msg);
 
 int clixon_msg_send(int s, const char *descr, cbuf *cb);

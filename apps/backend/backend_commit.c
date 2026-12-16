@@ -821,6 +821,7 @@ candidate_commit(clixon_handle  h,
     /* 1. Start transaction */
     if ((td = transaction_new()) == NULL)
         goto done;
+    td->td_session_id = myid; /* 0 for internal transactions (startup, failsafe) */
 
     /* Common steps (with validate). Load candidate and running and compute diffs
      * Note this is only call that uses 3-values

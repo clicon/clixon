@@ -41,6 +41,7 @@
 /*
  * Constants
  */
+#define CLICON_TRANSACTION_STREAM "TRANSACTION" /* Transaction progress stream */
 
 /*
  * Types
