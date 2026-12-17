@@ -695,6 +695,29 @@ netconf_application_rpc(clixon_handle h,
     return retval;
 }
 
+/*! Return 1 if netconf operation xe implicitly or explicitly targets/sources the candidate datastore
+ *
+ * @param[in]  xe  Netconf operation element, eg <edit-config>, <commit>, etc
+ * @retval     1   xe operates on the candidate datastore
+ * @retval     0   xe does not operate on the candidate datastore (or has no target/source)
+ */
+static int
+netconf_rpc_targets_candidate(cxobj *xe)
+{
+    char *name = xml_name(xe);
+    char *db;
+
+    if (strcmp(name, "commit") == 0 ||
+        strcmp(name, "cancel-commit") == 0 ||
+        strcmp(name, "discard-changes") == 0)
+        return 1; /* always implicitly operate on candidate */
+    if ((db = netconf_db_find(xe, "target")) != NULL && strcmp(db, "candidate") == 0)
+        return 1;
+    if ((db = netconf_db_find(xe, "source")) != NULL && strcmp(db, "candidate") == 0)
+        return 1;
+    return 0;
+}
+
 /*! The central netconf rpc dispatcher. Look at first tag and dispach to sub-functions.
  *
  * Call plugin handler if tag not found. If not handled by any handler, return
@@ -733,7 +756,22 @@ netconf_rpc_dispatch(clixon_handle h,
      */
     ix = 0;
     while ((xe = xml_child_iter(xn, &ix, CX_ELMNT)) != NULL) {
-        if (strcmp(xml_name(xe), "copy-config") == 0 ||
+        if (clicon_data_int_get(h, NETCONF_PRIVCAND_MISSING) == 1 &&
+            netconf_rpc_targets_candidate(xe)){
+            /* Clixon extension: Reject shared candidate unless privcand capability is negotiated */
+            if (clixon_xml_parse_va(YB_NONE, NULL, xret, NULL, "<rpc-reply xmlns=\"%s\"><rpc-error>"
+                                    "<error-type>protocol</error-type>"
+                                    "<error-tag>operation-not-supported</error-tag>"
+                                    "<error-severity>error</error-severity>"
+                                    "<error-message>This server requires clients to negotiate the "
+                                    "private-candidate capability (%s) to access the candidate "
+                                    "datastore</error-message>"
+                                    "</rpc-error></rpc-reply>",
+                                    NETCONF_BASE_NAMESPACE, NETCONF_PRIVATE_CANDIDATE_CAPABILITY) < 0)
+                goto done;
+            break;
+        }
+        else if (strcmp(xml_name(xe), "copy-config") == 0 ||
             strcmp(xml_name(xe), "delete-config") == 0 ||
             strcmp(xml_name(xe), "lock") == 0 ||
             strcmp(xml_name(xe), "unlock") == 0 ||

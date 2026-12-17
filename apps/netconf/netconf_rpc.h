@@ -39,6 +39,12 @@
 #ifndef _NETCONF_RPC_H_
 #define _NETCONF_RPC_H_
 
+/* clicon_data key: set (to 1) by netconf_hello_msg() in netconf_main.c when
+ * CLICON_XMLDB_PRIVATE_CANDIDATE is enabled but the client hello did not
+ * announce the private-candidate capability.
+ */
+#define NETCONF_PRIVCAND_MISSING "netconf-privcand-missing"
+
 /*
  * Prototypes
  */

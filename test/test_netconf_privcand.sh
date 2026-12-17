@@ -50,6 +50,8 @@
 # 4.8.2.11 <discard-changes> operates on private candidate
 # 4.8.2.12 <get> no private candidate
 # 4.8.2.13 <cancel-commit>
+# Clixon extension: a NETCONF client that does not announce :private-candidate is
+# accepted (not rejected at hello), but any RPC touching the candidate datastore is rejected
 
 # Magic line must be first in script (see README.md)
 s="$_" ; . ./lib.sh || if [ "$s" = $0 ]; then exit 0; else return 0; fi
@@ -236,8 +238,18 @@ wait_restconf
 
 ## Test client and server capabilities
 
-new "4.5.2 NETCONF client does not support private candidate. Verify that connection not possible."
-expecteof "$clixon_netconf -ef $cfg " 255 "$DEFAULTHELLO" ""
+new "4.5.2 NETCONF client does not support private candidate. Verify that session is accepted (Clixon extension, not rejected at hello)."
+expecteof "$clixon_netconf -ef $cfg " 0 "$DEFAULTHELLO" \
+"<capability>urn:ietf:params:netconf:capability:private-candidate:1.0?supported-resolution-modes=revert-on-conflict</capability>" "^$"
+
+new "Clixon extension: candidate-targeting <edit-config> rejected when client did not announce private-candidate"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><edit-config><target><candidate/></target><config><l xmlns=\"urn:example:clixon\">nopriv</l></config></edit-config></rpc>" "" "<rpc-reply $DEFAULTNS><rpc-error><error-type>protocol</error-type><error-tag>operation-not-supported</error-tag><error-severity>error</error-severity><error-message>This server requires clients to negotiate the private-candidate capability (urn:ietf:params:netconf:capability:private-candidate:1.0) to access the candidate datastore</error-message></rpc-error></rpc-reply>"
+
+new "Clixon extension: <commit/> rejected when client did not announce private-candidate (implicit candidate operation)"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><commit/></rpc>" "" "<rpc-reply $DEFAULTNS><rpc-error><error-type>protocol</error-type><error-tag>operation-not-supported</error-tag><error-severity>error</error-severity><error-message>This server requires clients to negotiate the private-candidate capability (urn:ietf:params:netconf:capability:private-candidate:1.0) to access the candidate datastore</error-message></rpc-error></rpc-reply>"
+
+new "Clixon extension: non-candidate RPC (get-config running) still works for a client without private-candidate"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><get-config><source><running/></source></get-config></rpc>" "<l xmlns=\"urn:example:clixon\">0</l>" ""
 
 PRIVCANDHELLO="<?xml version=\"1.0\" encoding=\"UTF-8\"?><hello $DEFAULTONLY><capabilities><capability>urn:ietf:params:netconf:base:1.0</capability><capability>urn:ietf:params:netconf:base:1.1</capability><capability>urn:ietf:params:netconf:capability:private-candidate:1.0</capability></capabilities></hello>]]>]]>"
 

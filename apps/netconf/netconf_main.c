@@ -165,7 +165,8 @@ netconf_hello_msg(clixon_handle h,
     clixon_debug(CLIXON_DBG_NETCONF, "");
     _netconf_hello_nr++;
     if (xml_find_type(xn, NULL, "session-id", CX_ELMNT) != NULL) {
-        clixon_err(OE_XML, errno, "Server received hello with session-id from client, terminating (see RFC 6241 Sec 8.1");
+        clixon_log(h, LOG_INFO, "Closing NETCONF session: client hello contains session-id, not allowed (see RFC 6241 Sec 8.1)");
+        clixon_err(OE_XML, 0, "Server received hello with session-id from client, terminating (see RFC 6241 Sec 8.1");
         goto done;
     }
     if (xpath_vec(xn, nsc, "capabilities/capability", &vec, &veclen) < 0)
@@ -197,14 +198,16 @@ netconf_hello_msg(clixon_handle h,
         }
     }
     if (foundbase_10 == 0 && foundbase_11 == 0){
-        clixon_err(OE_XML, errno, "Server received hello without matching netconf base capability, terminating (see RFC 6241 Sec 8.1");
+        clixon_log(h, LOG_INFO, "Closing NETCONF session: client hello has no matching base capability (needs %s or %s, see RFC 6241 Sec 8.1)",
+                   NETCONF_BASE_CAPABILITY_1_0, NETCONF_BASE_CAPABILITY_1_1);
+        clixon_err(OE_XML, 0, "Server received hello without matching netconf base capability, terminating (see RFC 6241 Sec 8.1");
         *eof = 1;
         goto done;
     }
     if (foundprivcand == 0 && clicon_option_bool(h, "CLICON_XMLDB_PRIVATE_CANDIDATE")){
-        clixon_err(OE_XML, errno, "Server received hello without private candidate capability, terminating");
-        *eof = 1;
-        goto done;
+        clixon_log(h, LOG_INFO, "Client hello is missing required private-candidate capability (%s); session accepted, but candidate-datastore RPCs will be rejected",
+                   NETCONF_PRIVATE_CANDIDATE_CAPABILITY);
+        clicon_data_int_set(h, NETCONF_PRIVCAND_MISSING, 1);
     }
     retval = 0;
  done:
