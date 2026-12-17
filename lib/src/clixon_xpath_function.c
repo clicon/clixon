@@ -69,6 +69,7 @@
 #include "clixon_regex.h"
 #include "clixon_yang_type.h"
 #include "clixon_xml_map.h"
+#include "clixon_xml_nsctx.h"
 #include "clixon_yang_module.h"
 #include "clixon_validate.h"
 #include "clixon_xpath_ctx.h"
@@ -279,62 +280,96 @@ xp_function_re_match(xp_ctx            *xc,
     return retval;
 }
 
-/*! Follows reference defined by the first node and returns nodes it refers to
+/*! Follows the reference defined by the first node in the argument node-set
  *
- * @param[in]  xc0  Incoming context
- * @param[in]  xs   XPath node tree
- * @param[in]  nsc  XML Namespace context
- * @param[out] xrp  Resulting context
- * @retval     0    OK
- * @retval    -1    Error
+ * The deref() function follows the reference defined by the first node in document
+ * order in the argument "nodes", and returns the nodes it refers to.
+ * For a leafref: the nodes of the leafref path whose value equals the leafref value.
+ * Other types give an empty node-set.
+ * Signature: node-set deref(node-set nodes)
+ * @param[in]  xc        Incoming context
+ * @param[in]  xs        XPath args node tree
+ * @param[in]  nsc       XML Namespace context
+ * @param[in]  localonly Skip prefix and namespace tests (non-standard)
+ * @param[out] xrp       Resulting context
+ * @retval     0         OK
+ * @retval    -1         Error
  * @see RFC 7950 10.3.1
  */
 int
-xp_function_deref(xp_ctx            *xc0,
+xp_function_deref(xp_ctx            *xc,
                   struct xpath_tree *xs,
                   cvec              *nsc,
+                  int                localonly,
                   xp_ctx           **xrp)
 {
-    int         retval = -1;
-    xp_ctx     *xc = NULL;
-    int         i;
-    cxobj     **vec = NULL;
-    size_t      veclen = 0;
-    cxobj      *xv;
-    cxobj      *xref;
-    yang_stmt  *ys;
-    yang_stmt  *yt;
-    yang_stmt  *ypath;
-    char       *path;
+    int        retval = -1;
+    xp_ctx    *xr0 = NULL;
+    xp_ctx    *xr = NULL;
+    cxobj     *xv;
+    cxobj    **tvec = NULL;
+    size_t     tlen = 0;
+    size_t     i;
+    cvec      *nsc1 = NULL;
+    yang_stmt *ys;
+    yang_stmt *yt;
+    yang_stmt *ypath;
+    char      *body;
+    char      *tbody;
 
-    /* Create new xc */
-    if ((xc = ctx_dup(xc0)) == NULL)
+    if (xs == NULL || xs->xs_c0 == NULL){
+        clixon_err(OE_XML, EINVAL, "deref expects but did not get one argument");
         goto done;
-    for (i=0; i<xc->xc_size; i++){
-        xv = xc->xc_nodeset[i];
-        if ((ys = xml_spec(xv)) == NULL)
-            continue;
-        /* Get base type yc */
-        if (yang_type_get(ys, NULL, &yt, NULL, NULL, NULL, NULL, NULL) < 0)
-            goto done;
-        if (strcmp(yang_argument_get(yt), "leafref") == 0){
-            if ((ypath = yang_find(yt, Y_PATH, NULL)) != NULL){
-                path = yang_argument_get(ypath);
-                if ((xref = xpath_first(xv, nsc, "%s", path)) != NULL)
-                    if (cxvec_append(xref, &vec, &veclen) < 0)
-                        goto done;
+    }
+    /* Evaluate the argument, eg "." or "../name" */
+    if (xp_eval(xc, xs->xs_c0, nsc, localonly, &xr0) < 0)
+        goto done;
+    if ((xr = malloc(sizeof(*xr))) == NULL){
+        clixon_err(OE_UNIX, errno, "malloc");
+        goto done;
+    }
+    memset(xr, 0, sizeof(*xr));
+    xr->xc_type = XT_NODESET;
+    xr->xc_node = xc->xc_node;
+    xr->xc_initial = xc->xc_initial;
+    if (xr0->xc_type == XT_NODESET && xr0->xc_size > 0){
+        xv = xr0->xc_nodeset[0];
+        if ((ys = xml_spec(xv)) != NULL &&
+            (yang_keyword_get(ys) == Y_LEAF || yang_keyword_get(ys) == Y_LEAF_LIST) &&
+            (body = xml_body(xv)) != NULL){
+            /* Get resolved base type */
+            if (yang_type_get(ys, NULL, &yt, NULL, NULL, NULL, NULL, NULL) < 0)
+                goto done;
+            if (yt != NULL &&
+                strcmp(yang_argument_get(yt), "leafref") == 0 &&
+                (ypath = yang_find(yt, Y_PATH, NULL)) != NULL){
+                /* Leafref path prefixes are from the module where the path is defined */
+                if (xml_nsctx_yang(ypath, &nsc1) < 0)
+                    goto done;
+                if (xpath_vec(xv, nsc1, "%s", &tvec, &tlen, yang_argument_get(ypath)) < 0)
+                    goto done;
+                /* Only the nodes that the leafref value refers to */
+                for (i=0; i<tlen; i++){
+                    if ((tbody = xml_body(tvec[i])) != NULL &&
+                        strcmp(tbody, body) == 0)
+                        if (cxvec_append(tvec[i], &xr->xc_nodeset, &xr->xc_size) < 0)
+                            goto done;
+                }
             }
-            ctx_nodeset_replace(xc, vec, veclen);
-        }
-        else if (strcmp(yang_argument_get(yt), "identityref") == 0){
         }
     }
-    *xrp = xc;
-    xc = NULL;
+    *xrp = xr;
+    xr = NULL;
     retval = 0;
  done:
-    if (xc)
-        ctx_free(xc);
+    if (xr)
+        ctx_free(xr);
+    if (xr0)
+        ctx_free(xr0);
+    if (tvec)
+        free(tvec);
+    if (nsc1)
+        xml_nsctx_free(nsc1);
     return retval;
 }
 

@@ -2107,7 +2107,9 @@ validate_when1(clixon_handle h,
             goto done;
         goto fail;
     }
+#if defined(VALIDATE_INCREMENTAL) || defined(CLIXON_RELAX_VALIDATE)
   ok:
+#endif
     retval = 1;
   done:
     if (xpath1)

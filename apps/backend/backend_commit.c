@@ -105,7 +105,7 @@ generic_validate(clixon_handle       h,
     if ((ret = xml_yang_validate_all_state_td(h, td->td_target, 0, 1, xret)) < 0)
         goto done;
 #else
-    if ((ret = xml_yang_validate_all_state_td(h, td->td_target, 0, NULL, xret)) < 0)
+    if ((ret = xml_yang_validate_all_state_td(h, td->td_target, 0, 0, xret)) < 0)
         goto done;
 #endif
     if (ret == 0)

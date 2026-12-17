@@ -1349,7 +1349,7 @@ xp_eval(xp_ctx     *xc,
                 goto ok;
                 break;
             case XPATHFN_DEREF:
-                if (xp_function_deref(xc, xs->xs_c0, nsc, xrp) < 0)
+                if (xp_function_deref(xc, xs->xs_c0, nsc, localonly, xrp) < 0)
                     goto done;
                 goto ok;
                 break;

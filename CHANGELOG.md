@@ -86,6 +86,7 @@ Developers may need to change their code
 
 ### Corrected Bugs
 
+* Fixed: [XPath deref() does not work properly](https://github.com/clicon/clixon/issues/726)
 * Fixed: [Leafref binary search accepts entries excluded by xpath predicates](https://github.com/clicon/clixon/issues/669)
 * Fixed: Leafref optimization does not work for ordered-by user but was not enforced
 * Fixed: [Check min/max-elements of a list that is the last child](https://github.com/clicon/clixon/pull/723)

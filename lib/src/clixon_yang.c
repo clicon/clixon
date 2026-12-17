@@ -80,6 +80,7 @@
 #include "clixon_xpath_ctx.h"
 #include "clixon_xpath.h"
 #include "clixon_xpath_parse.h"
+#include "clixon_xpath_function.h"
 #include "clixon_yang_module.h"
 #include "clixon_plugin.h"
 #include "clixon_data.h"
@@ -3918,6 +3919,14 @@ must_depth_walk(xpath_tree *xs,
         must_depth_walk(xs->xs_c0, depth, maxdepth, abspath);
         must_depth_walk(xs->xs_c1, 0, maxdepth, abspath);
         return depth;
+    case XP_PRIME_FN:
+        /* deref() follows a reference to a node anywhere in the tree,
+         * so the expression cannot be skipped based on ancestor flags */
+        if (xs->xs_s0 && xs->xs_int == XPATHFN_DEREF)
+            *abspath = 1;
+        must_depth_walk(xs->xs_c0, 0, maxdepth, abspath);
+        must_depth_walk(xs->xs_c1, 0, maxdepth, abspath);
+        return 0;
     default:
         /* All other expression nodes (comparisons, function calls, etc.)
          * are independent sub-expression roots; restart depth at 0. */

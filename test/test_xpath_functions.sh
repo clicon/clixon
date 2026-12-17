@@ -8,6 +8,7 @@
 # - derived-from
 # - derived-from-or-self
 # - bit-is-set
+# - deref
 
 # Magic line must be first in script (see README.md)
 s="$_" ; . ./lib.sh || if [ "$s" = $0 ]; then exit 0; else return 0; fi
@@ -92,7 +93,10 @@ module $APPNAME{
             bit PROMISCUOUS;
             bit DISABLED;
        }
-      }
+     }
+     leaf enabled {
+       type boolean;
+     }
    }
    augment "/ex:interface" {
       when 'derived-from(type, "ex:ethernet")';
@@ -144,7 +148,18 @@ module $APPNAME{
                  from the 'ntp/associations' list.";
        leaf port {
          type int16;
-       }                 
+       }
+   }
+   /* deref, from RFC 7950 Sec 10.3.1 */
+   container mgmt-interface {
+      leaf name {
+         type leafref {
+            path "/ex:interface/ex:name";
+         }
+         must 'deref(.)/../ex:enabled = "true"' {
+            error-message "mgmt interface must be enabled";
+         }
+      }
    }
 }
 EOF
@@ -241,6 +256,23 @@ expecteof_netconf "$clixon_netconf -qf $cfg -D $DBG" 0 "$DEFAULTHELLO" "<rpc $DE
 
 new "netconf validate ok"
 expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><validate><source><candidate/></source></validate></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+# deref: a0 (disabled) sorts before b0 (enabled) so deref must pick the
+# referenced target, not the first node of the leafref path
+new "deref: add a0 disabled, b0 enabled, mgmt-interface b0"
+expecteof_netconf "$clixon_netconf -qf $cfg -D $DBG" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><edit-config><target><candidate/></target><config><interface xmlns=\"urn:example:clixon\"><name>a0</name><enabled>false</enabled></interface><interface xmlns=\"urn:example:clixon\"><name>b0</name><enabled>true</enabled></interface><mgmt-interface xmlns=\"urn:example:clixon\"><name>b0</name></mgmt-interface></config></edit-config></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+new "netconf validate ok (deref to enabled b0)"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><validate><source><candidate/></source></validate></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+new "deref: set mgmt-interface to disabled a0"
+expecteof_netconf "$clixon_netconf -qf $cfg -D $DBG" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><edit-config><target><candidate/></target><config><mgmt-interface xmlns=\"urn:example:clixon\"><name>a0</name></mgmt-interface></config></edit-config></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+new "netconf validate fail (deref to disabled a0)"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><validate><source><candidate/></source></validate></rpc>" "<rpc-reply $DEFAULTNS><rpc-error><error-type>application</error-type><error-tag>operation-failed</error-tag><error-severity>error</error-severity><error-message>Failed MUST xpath 'deref(.)/../ex:enabled = \"true\"' mgmt interface must be enabled"
+
+new "netconf discard-changes"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><discard-changes/></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
 
 if [ $BE -ne 0 ]; then
     new "Kill backend"
