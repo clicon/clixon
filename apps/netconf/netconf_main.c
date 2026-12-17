@@ -1022,7 +1022,9 @@ main(int    argc,
         retval = 0;
     clixon_exit_set(1); /* This is to disable resend mechanism in close-session */
     if (h){
-        clixon_log_init(h, __PROGRAM__, LOG_INFO, 0); /* Log on syslog no stderr */
+        /* Dont log terminate on stderr or stdout */
+        clixon_log_init(h, __PROGRAM__, LOG_INFO,
+                        clixon_logflags_get() & ~(CLIXON_LOG_STDERR|CLIXON_LOG_STDOUT));
         clixon_log(h, LOG_NOTICE, "%s: %u Terminated", __PROGRAM__, getpid());
         netconf_terminate(h);
     }

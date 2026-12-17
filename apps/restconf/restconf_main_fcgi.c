@@ -737,7 +737,9 @@ main(int    argc,
  done:
     if (h){
         stream_child_freeall(h);
-        clixon_log_init(h, __PROGRAM__, LOG_INFO, 0); /* Log on syslog no stderr */
+        /* Dont log terminate on stderr or stdout */
+        clixon_log_init(h, __PROGRAM__, LOG_INFO,
+                        clixon_logflags_get() & ~(CLIXON_LOG_STDERR|CLIXON_LOG_STDOUT));
         if (_restconf_sig_term)
             clixon_log(h, LOG_NOTICE, "%s: %u Signal %d", __PROGRAM__, getpid(), (int)_restconf_sig_term);
         clixon_log(h, LOG_NOTICE, "%s: %u Terminated", __PROGRAM__, getpid());
