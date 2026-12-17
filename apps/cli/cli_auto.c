@@ -37,8 +37,6 @@
  *   cli-edit-mode - This is the api-path of the current cli mode in the loaded yang context
  *   cli-edit-cvv  - These are the assigned cligen list of variables with values at the edit-mode
  *   cli-edit-filter - Label filters for this mode
- *   cli-edit-mtdomain - If edit modes are used, which mountpoint domain to use if any
- *   cli-edit-mtspec - If edit modes are used, which mountpoint spec to use if any
  */
 
 #ifdef HAVE_CONFIG_H
@@ -96,6 +94,62 @@ co2apipath(cg_obj *co)
     if ((cv = cvec_i(cvv, 0)) == NULL)
         return NULL;
     return cv_string_get(cv);
+}
+
+/*! Get the mount-point argument of the callback of a cligen object, if any
+ *
+ * Generated callbacks of nodes in a mounted yang-spec have the mount-point, on the form
+ * mtpoint:<domain>:<spec>, as second argument, after the api-path format
+ * @param[in]  co  CLIgen object
+ * @retval     str Mount-point string, to be decoded with mtpoint_decode(). Not a copy
+ * @retval     NULL No second argument
+ */
+static char *
+co2mtpoint(cg_obj *co)
+{
+    cg_callback *cb;
+    cvec        *cvv;
+    cg_var      *cv;
+
+    if (co == NULL)
+        return NULL;
+    if ((cb = co->co_callbacks) == NULL)
+        return NULL;
+    if ((cvv = cb->cc_cvec) == NULL)
+        return NULL;
+    if ((cv = cvec_i(cvv, 1)) == NULL)
+        return NULL;
+    return cv_string_get(cv);
+}
+
+/*! Find a command object with a given api-path format in a parse-tree
+ *
+ * The api-path format is the first argument of the callback of the object, see co2apipath()
+ * @param[in]  pt            CLIgen parse-tree to search
+ * @param[in]  api_path_fmt  Api-path format
+ * @retval     co            CLIgen command object
+ * @retval     NULL          Not found
+ */
+static cg_obj *
+co_find_apipath(parse_tree *pt,
+                const char *api_path_fmt)
+{
+    cg_obj *co;
+    cg_obj *coc;
+    char   *fmt;
+    int     i;
+
+    for (i = 0; i < pt_len_get(pt); i++){
+        if ((co = pt_vec_i_get(pt, i)) == NULL)
+            continue;
+        if (co->co_type == CO_COMMAND &&
+            (fmt = co2apipath(co)) != NULL &&
+            strcmp(fmt, api_path_fmt) == 0)
+            return co;
+        if ((coc = co_find_apipath(co_pt_get(co), api_path_fmt)) != NULL)
+            return coc;
+    }
+    return NULL;
 }
 
 /*! Enter a CLI edit mode
@@ -195,19 +249,6 @@ cli_auto_edit(clixon_handle h,
     /* Store this as edit-mode */
     if (clicon_data_set(h, "cli-edit-mode", api_path) < 0)
         goto done;
-    if (mtdomain){
-        char *str;
-        str = NULL;
-        if (clicon_data_get(h, "cli-edit-mtdomain", &str) == 0 && str != NULL)
-            free(str);
-        if (clicon_data_set(h, "cli-edit-mtdomain", mtdomain) < 0)
-            goto done;
-        str = NULL;
-        if (clicon_data_get(h, "cli-edit-mtspec", &str) == 0 && str != NULL)
-            free(str);
-        if (clicon_data_set(h, "cli-edit-mtspec", mtspec) < 0)
-            goto done;
-    }
     if (clicon_data_cvec_set(h, "cli-edit-cvv", cvv2) < 0)
         goto done;
     if (co->co_filter){
@@ -266,7 +307,9 @@ cli_auto_up(clixon_handle h,
     yang_stmt *yspec0;
     char            *mtdomain = NULL;
     char            *mtspec = NULL;
-    char    *mtpoint = "";
+    char            *api_path_fmt_mt = NULL; /* api-path format of the mount-point */
+    int              leave_mount = 0;
+    int              keep;
 
     if (cvec_len(argv) != 1){
         clixon_err(OE_PLUGIN, EINVAL, "Usage: %s(<treename>)", __func__);
@@ -302,33 +345,57 @@ cli_auto_up(clixon_handle h,
             }
         }
     }
+    /* Up from the top of a mounted yang-spec: co_up() cannot be used since the mounted tree is a
+     * separate parse-tree. The parent is the mount-point in the tree it is mounted in */
+    if (co1 == NULL){
+        if (mtpoint_decode(co2mtpoint(co0), ":", &mtdomain, &mtspec) < 0)
+            goto done;
+        if (mtdomain){
+            if (mtpoint_paths(h, yspec0, mtdomain, mtspec, "", &api_path_fmt_mt) < 0)
+                goto done;
+            if ((co1 = co_find_apipath(cligen_ph_parsetree_get(ph), api_path_fmt_mt)) != NULL)
+                leave_mount = 1;
+            free(mtdomain);
+            mtdomain = NULL;
+            free(mtspec);
+            mtspec = NULL;
+        }
+    }
     cligen_ph_workpoint_set(ph, co1);
     if (co1 == NULL){
         clicon_data_set(h, "cli-edit-mode", "");
         clicon_data_cvec_del(h, "cli-edit-cvv");
         clicon_data_cvec_del(h, "cli-edit-filter");
-        clicon_data_set(h, "cli-edit-mtdomain", "");
-        clicon_data_set(h, "cli-edit-mtspec", "");
         goto ok;
     }
     /* get before and after api-path-fmt (as generated from yang) */
     api_path_fmt0 = co2apipath(co0);
     api_path_fmt1 = co2apipath(co1);
-    assert(strlen(api_path_fmt0) > strlen(api_path_fmt1));
-    /* Find diff of 0 and 1 (how many variables differ?) and trunc cvv0 by that amount */
     cvv0 = clicon_data_cvec_get(h, "cli-edit-cvv");
-    j=0; /* count diffs */
-    len = strlen(api_path_fmt0);
-    for (i=strlen(api_path_fmt1); i<len; i++)
-        if (api_path_fmt0[i] == '%')
-            j++;
+    if (leave_mount){
+        /* api_path_fmt0 is relative to the mounted yang-spec: keep the variables of the mount-point
+         * and the first element of cvv0, which is the command string */
+        keep = 1;
+        for (i=0; api_path_fmt1[i] != '\0'; i++)
+            if (api_path_fmt1[i] == '%')
+                keep++;
+    }
+    else{
+        assert(strlen(api_path_fmt0) > strlen(api_path_fmt1));
+        /* Find diff of 0 and 1 (how many variables differ?) and trunc cvv0 by that amount */
+        j=0; /* count diffs */
+        len = strlen(api_path_fmt0);
+        for (i=strlen(api_path_fmt1); i<len; i++)
+            if (api_path_fmt0[i] == '%')
+                j++;
+        keep = cvec_len(cvv0)-j;
+    }
     cvv1 = cvec_new(0);
-    for (i=0; i<cvec_len(cvv0)-j; i++){
+    for (i=0; i<keep && i<cvec_len(cvv0); i++){
         cv = cvec_i(cvv0, i);
         cvec_append_var(cvv1, cv);
     }
-    (void)clicon_data_get(h, "cli-edit-mtpoint", &mtpoint);
-    if (mtpoint_decode(mtpoint, ":", &mtdomain, &mtspec) < 0)
+    if (mtpoint_decode(co2mtpoint(co1), ":", &mtdomain, &mtspec) < 0)
         goto done;
     if (mtdomain){
         if (mtpoint_paths(h, yspec0, mtdomain, mtspec, api_path_fmt1, &api_path_fmt2) < 0)
@@ -344,13 +411,18 @@ cli_auto_up(clixon_handle h,
     /* Store this as edit-mode */
     clicon_data_set(h, "cli-edit-mode", api_path);
     clicon_data_cvec_set(h, "cli-edit-cvv", cvv1);
+    cvv1 = NULL; /* now owned by the clicon data */
  ok:
     retval = 0;
  done:
+    if (cvv1)
+        cvec_free(cvv1);
     if (mtdomain)
         free(mtdomain);
     if (mtspec)
         free(mtspec);
+    if (api_path_fmt_mt)
+        free(api_path_fmt_mt);
     if (api_path_fmt2)
         free(api_path_fmt2);
     if (api_path)
@@ -389,8 +461,6 @@ cli_auto_top(clixon_handle h,
     clicon_data_set(h, "cli-edit-mode", "");
     clicon_data_cvec_del(h, "cli-edit-cvv");
     clicon_data_cvec_del(h, "cli-edit-filter");
-    clicon_data_set(h, "cli-edit-mtdomain", "");
-    clicon_data_set(h, "cli-edit-mtspec", "");
     retval = 0;
  done:
     return retval;

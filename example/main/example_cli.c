@@ -495,6 +495,127 @@ example_version(clixon_handle h,
     return 0;
 }
 
+/*! Find the first schema mount-point in a yang tree */
+static yang_stmt *
+example_cli_mount_point_find(yang_stmt *yt)
+{
+    yang_stmt *yc;
+    yang_stmt *ym;
+    int        inext = 0;
+
+    while ((yc = yn_iter(yt, &inext)) != NULL){
+        if (!yang_datanode(yc) && yang_keyword_get(yc) != Y_MODULE)
+            continue;
+        if (yang_schema_mount_point(yc) == 1)
+            return yc;
+        if ((ym = example_cli_mount_point_find(yc)) != NULL)
+            return ym;
+    }
+    return NULL;
+}
+
+/*! Api-path of a mount-point, list keys set to a dummy value */
+static int
+example_cli_mount_point_path(yang_stmt *ymnt,
+                             cbuf      *cb)
+{
+    yang_stmt *yp;
+    yang_stmt *ykey;
+    char      *keys;
+    char     **vec = NULL;
+    int        nvec;
+    int        i;
+
+    if ((yp = yang_parent_get(ymnt)) != NULL && yang_datanode(yp))
+        if (example_cli_mount_point_path(yp, cb) < 0)
+            return -1;
+    cprintf(cb, "/");
+    if (yang_parent_get(ymnt) != NULL && yang_keyword_get(yang_parent_get(ymnt)) == Y_MODULE)
+        cprintf(cb, "%s:", yang_argument_get(yang_parent_get(ymnt)));
+    cprintf(cb, "%s", yang_argument_get(ymnt));
+    if (yang_keyword_get(ymnt) == Y_LIST &&
+        (ykey = yang_find(ymnt, Y_KEY, NULL)) != NULL){
+        keys = yang_argument_get(ykey);
+        if ((vec = clicon_strsep(keys, " ", &nvec)) == NULL)
+            return -1;
+        for (i = 0; i < nvec; i++)
+            cprintf(cb, "%sx", i ? "," : "=");
+        free(vec);
+    }
+    return 0;
+}
+
+/*! CLIgen wrap function resolving the generic "@mountpoint" treeref
+ *
+ * All mount-points of the example mount the same yang, therefore one tree is generated from the
+ * yang spec of the first mount-point in the top-level yang.
+ * Other trees (grouping treerefs) are resolved by the default clixon wrap function.
+ */
+static int
+example_cli_tree_resolve(cligen_handle ch,
+                         const char   *name,
+                         cvec         *cvt,
+                         void         *arg,
+                         char        **namep)
+{
+    int            retval = -1;
+    clixon_handle  h = cligen_userhandle(ch);
+    yang_stmt     *yspec;
+    yang_stmt     *ymnt;
+    yang_stmt     *ymntspec = NULL;
+    cxobj         *xtop = NULL;
+    cxobj         *xbot;
+    cbuf          *cb = NULL;
+    int            grouping_treeref = 0;
+    int            ret;
+
+    if (strcmp(name, "mountpoint") != 0){
+        if (autocli_grouping_treeref(h, &grouping_treeref) < 0)
+            goto done;
+        if (!grouping_treeref)
+            return 0;
+        return yang2cli_grouping_wrap(ch, name, cvt, arg, namep);
+    }
+    if (cligen_ph_find(ch, "mountpoint") != NULL)
+        goto ok;
+    yspec = clicon_dbspec_yang(h);
+    if ((ymnt = example_cli_mount_point_find(yspec)) == NULL){
+        clixon_err(OE_YANG, 0, "No mount-point found");
+        goto done;
+    }
+    if ((cb = cbuf_new()) == NULL){
+        clixon_err(OE_UNIX, errno, "cbuf_new");
+        goto done;
+    }
+    if (example_cli_mount_point_path(ymnt, cb) < 0)
+        goto done;
+    if ((xtop = xml_new(NETCONF_INPUT_CONFIG, NULL, CX_ELMNT)) == NULL)
+        goto done;
+    xbot = xtop;
+    if ((ret = api_path2xml(cbuf_get(cb), yspec, xtop, YC_DATANODE, 1, &xbot, NULL, NULL)) < 0)
+        goto done;
+    if (ret == 0){
+        clixon_err(OE_YANG, 0, "api_path2xml %s failed", cbuf_get(cb));
+        goto done;
+    }
+    if (yang_schema_mount_yspec(h, xbot, 0, NULL, &ymntspec, NULL) < 1)
+        goto done;
+    if (yang2cli_yspec(h, ymntspec, "mountpoint") < 0)
+        goto done;
+ ok:
+    if (namep && (*namep = strdup("mountpoint")) == NULL){
+        clixon_err(OE_UNIX, errno, "strdup");
+        goto done;
+    }
+    retval = 1;
+ done:
+    if (xtop)
+        xml_free(xtop);
+    if (cb)
+        cbuf_free(cb);
+    return retval;
+}
+
 #ifndef CLIXON_STATIC_PLUGINS
 static clixon_plugin_api api = {
     "example",                              /* name */
@@ -545,8 +666,8 @@ clixon_plugin_init(clixon_handle h)
         goto done;
     /* And truncate explicit debugs to 80, see clixon_debug() call in mycallback() */
     clixon_debug_explicit_trunc_set(80);
-    /* XXX Not implemented: CLI completion for mountpoints, see clixon-controller
-     */
+    if (_mount_yang)
+        cligen_tree_resolve_wrapper_set(cli_cligen(h), example_cli_tree_resolve, NULL);
     return &api;
  done:
     return NULL;

@@ -1329,17 +1329,9 @@ cli_show_auto_mode(clixon_handle h,
     int              argc = 0;
     int              skiptop = 0;
     char            *xpath = NULL;
-    char            *mtxpath = NULL;
     yang_stmt       *yspec0;
-    yang_stmt       *yspec;
     char            *api_path = NULL;
-    char            *mtdomain = NULL;
-    char            *mtspec = NULL;
-    char            *mtpoint = NULL;
-    yang_stmt       *yu;
     cbuf            *cbxpath = NULL;
-    cvec            *nsc0 = NULL;
-    cg_var          *cv;
     int              fromroot = 0;
 
     if (cvec_len(argv) < 2 || cvec_len(argv) > 7){
@@ -1376,16 +1368,6 @@ cli_show_auto_mode(clixon_handle h,
         ;
     else
         api_path = "/";
-    if (clicon_data_get(h, "cli-edit-mtpoint", &mtpoint) == 0 && strlen(mtpoint)){
-        if (mtpoint_decode(mtpoint, ":", &mtdomain, &mtspec) < 0)
-            goto done;
-        if (yang_mount_get_xpath(h, mtdomain, mtspec, NULL, &mtxpath) < 0)
-            goto done;
-        if (yang_path_arg(yspec0, mtxpath, &yu) < 0)
-            goto done;
-        if (yang_mount_get(yu, mtxpath, &yspec) < 0)
-            goto done;
-    }
     if (clixon_rpc_api_path2xml(h, api_path, NULL, 0, NULL, &xpath, &nsc) < 0)
         goto done;
     if (xpath == NULL){
@@ -1396,20 +1378,6 @@ cli_show_auto_mode(clixon_handle h,
         clixon_err(OE_UNIX, errno, "cbuf_new");
         goto done;
     }
-    if (mtxpath){
-        /*
-         * XXX disabled the line below, because otherwise the path up to the
-         * mount point would be added twice to cbxpath. This is because the
-         * api_path and thus also the xpath already include the path up to the
-         * mount point. (at least since cli_auto_edit() was changed)
-         */
-        //cprintf(cbxpath, "%s", mtpoint);
-        if (xml_nsctx_yangspec(yspec0, &nsc0) < 0)
-            goto done;
-        cv = NULL;      /* Append cvv1 to cvv2 */
-        while ((cv = cvec_each(nsc0, cv)) != NULL)
-            cvec_append_var(nsc, cv);
-    }
     cprintf(cbxpath, "%s", xpath);
     skiptop = (strcmp(xpath,"/") != 0);
     if (cli_show_common(h, dbname, format, pretty, state,
@@ -1418,12 +1386,6 @@ cli_show_auto_mode(clixon_handle h,
         goto done;
     retval = 0;
  done:
-    if (mtdomain)
-        free(mtdomain);
-    if (mtspec)
-        free(mtspec);
-    if (nsc0)
-        cvec_free(nsc0);
     if (cbxpath)
         cbuf_free(cbxpath);
     if (nsc)
