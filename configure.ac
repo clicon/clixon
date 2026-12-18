@@ -54,6 +54,12 @@ CLIXON_VERSION2=$(echo ${CLIXON_VERSION} | awk -F- '{print $1}')
 CLIXON_VERSION_MAJOR=$(echo ${CLIXON_VERSION2} | awk -F. '{print $1}')
 CLIXON_VERSION_MINOR=$(echo ${CLIXON_VERSION2} | awk -F. '{print $2}')
 CLIXON_VERSION_PATCH=$(echo ${CLIXON_VERSION2} | awk -F. '{print $3}')
+# Decimal-safe (leading-zero-stripped) values for use as C integer literals: a
+# "0"-prefixed numeral is octal to both the shell and the C preprocessor, so a
+# zero-padded CalVer month such as 08 or 09 would otherwise fail to compile.
+CLIXON_VERSION_MAJOR_DEC=$((10#${CLIXON_VERSION_MAJOR:-0}))
+CLIXON_VERSION_MINOR_DEC=$((10#${CLIXON_VERSION_MINOR:-0}))
+CLIXON_VERSION_PATCH_DEC=$((10#${CLIXON_VERSION_PATCH:-0}))
 
 # Debug flag
 AC_ARG_ENABLE(debug, AS_HELP_STRING([--enable-debug],[Build with debug symbols, default: no]),[
@@ -82,9 +88,9 @@ unset CFLAGS
 
 AC_CONFIG_HEADERS([include/clixon_config.h lib/clixon/clixon.h])
 
-AC_DEFINE_UNQUOTED(CLIXON_VERSION_MAJOR, $CLIXON_VERSION_MAJOR, [Clixon major release])
-AC_DEFINE_UNQUOTED(CLIXON_VERSION_MINOR, $CLIXON_VERSION_MINOR, [Clixon minor release])
-AC_DEFINE_UNQUOTED(CLIXON_VERSION_PATCH, $CLIXON_VERSION_PATCH, [Clixon path version])
+AC_DEFINE_UNQUOTED(CLIXON_VERSION_MAJOR, $CLIXON_VERSION_MAJOR_DEC, [Clixon major release])
+AC_DEFINE_UNQUOTED(CLIXON_VERSION_MINOR, $CLIXON_VERSION_MINOR_DEC, [Clixon minor release])
+AC_DEFINE_UNQUOTED(CLIXON_VERSION_PATCH, $CLIXON_VERSION_PATCH_DEC, [Clixon path version])
 
 # defines: target_cpu, target_vendor, and target_os.
 AC_CANONICAL_TARGET
