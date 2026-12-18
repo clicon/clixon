@@ -617,6 +617,19 @@ expectpart "$($clixon_util_xpath -D $DBG -f $dir/1.xml -n ex:urn:example:clixon 
 new "xpath issue fail"
 expectpart "$($clixon_util_xpath -D $DBG -f $dir/1.xml -n null:urn:ietf:params:xml:ns:netconf:base:1.0 -n ex:urn:example:clixon -y $fyang -p "/ex:table/ex:options/*")" 0 "<max-number>50000</max-number>"
 
+# An absolute path must not change the context node of sibling sub-expressions
+new "xpath abspath before context node: and"
+expectpart "$($clixon_util_xpath -D $DBG -f $xml -i /aaa/ddd/ccc -p "/aaa/bbb/ccc = 42 and . = 22")" 0 "bool:true"
+
+new "xpath context node before abspath: and"
+expectpart "$($clixon_util_xpath -D $DBG -f $xml -i /aaa/ddd/ccc -p ". = 22 and /aaa/bbb/ccc = 42")" 0 "bool:true"
+
+new "xpath abspath in function before context node"
+expectpart "$($clixon_util_xpath -D $DBG -f $xml -i /aaa/ddd/ccc -p "not(/aaa/xxx) and . = 22")" 0 "bool:true"
+
+new "xpath abspath compared with relative path"
+expectpart "$($clixon_util_xpath -D $DBG -f $xml -i /aaa/ddd/ccc -p "/aaa/ddd/ccc = ../ccc")" 0 "bool:true"
+
 rm -rf $dir
 
 new "endtest"

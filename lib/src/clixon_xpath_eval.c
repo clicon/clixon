@@ -1289,6 +1289,7 @@ xp_eval(xp_ctx     *xc,
     xp_ctx    *xr0 = NULL;
     xp_ctx    *xr1 = NULL;
     xp_ctx    *xr2 = NULL;
+    xp_ctx    *xcabs = NULL; /* Local context of absolute path */
     int        use_xr0 = 0; /* In 2nd child use transitively result of 1st child */
     int        ix;
 
@@ -1309,17 +1310,26 @@ xp_eval(xp_ctx     *xc,
             xc->xc_descendant = 1; /* XXX need to set to 0 in sub */
         break;
     case XP_ABSPATH:
-        /* Set context node to top node, and nodeset to that node only */
+        /* Evaluate from the top node in a local context: xc is shared with
+         * sibling sub-expressions, eg "/a = 1 and . = 2", and must not change */
         x = xc->xc_node;
         /* If called from text_modify, trees may not be complete and may need temporary parent-candidate check */
         while (xml_parent(x) != NULL || xml_parent_candidate(x) != NULL)
             x = xml_parent(x)?xml_parent(x):xml_parent_candidate(x);
-        xc->xc_node = x;
-        xc->xc_nodeset[0] = x;
-        xc->xc_size=1;
+        if ((xcabs = ctx_dup(xc)) == NULL)
+            goto done;
+        if (xcabs->xc_nodeset){
+            free(xcabs->xc_nodeset);
+            xcabs->xc_nodeset = NULL;
+        }
+        xcabs->xc_size = 0;
+        if (cxvec_append(x, &xcabs->xc_nodeset, &xcabs->xc_size) < 0)
+            goto done;
+        xcabs->xc_node = x;
         /* // is short for /descendant-or-self::node()/ */
         if (xs->xs_int == A_DESCENDANT_OR_SELF)
-            xc->xc_descendant = 1; /* XXX need to set to 0 in sub */
+            xcabs->xc_descendant = 1; /* XXX need to set to 0 in sub */
+        xc = xcabs;
         break;
     case XP_STEP:    /* XP_NODE is first argument -not called explicitly */
         if (xp_eval_step(xc, xs, nsc, localonly, xrp) < 0)
@@ -1628,5 +1638,7 @@ xp_eval(xp_ctx     *xc,
         ctx_free(xr1);
     if (xr0)
         ctx_free(xr0);
+    if (xcabs)
+        ctx_free(xcabs);
     return retval;
 } /* xp_eval */
