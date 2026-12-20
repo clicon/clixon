@@ -1107,6 +1107,7 @@ api_path2xml_vec(char            **vec,
     cxobj     *x = NULL;
     yang_stmt *y = NULL;
     yang_stmt *y1;
+    yang_stmt *ymspec = NULL;
     yang_stmt *ymod;
     yang_stmt *ykey;
     char      *namespace = NULL;
@@ -1148,14 +1149,19 @@ api_path2xml_vec(char            **vec,
             goto fail;
         }
         if (ymtpoint){
-            if ((ret = yang_mount_get_yspec_any(y0, &y0)) < 0)
-                goto done;
-            if (ret == 0 && mnt_cb != NULL){
-                if ((ret = mnt_cb(arg, x0, &y0, xerr)) < 0)
+            /* Prefer the yspec of this specific mount-point by letting the callback mount it.
+             * Only if that gives nothing, use the yspec of any mount-point, which may be
+             * another mount-point with other YANG modules */
+            if (mnt_cb != NULL){
+                if ((ret = mnt_cb(arg, x0, &ymspec, xerr)) < 0)
                     goto done;
                 if (ret == 0)
                     goto fail;
             }
+            if (ymspec != NULL)
+                y0 = ymspec;
+            else if (yang_mount_get_yspec_any(y0, &y0) < 0)
+                goto done;
         }
         if ((ymod = yang_find_module_by_name(y0, prefix)) == NULL){
             cprintf(cberr, "No such yang module prefix");

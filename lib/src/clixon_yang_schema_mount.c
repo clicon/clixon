@@ -953,7 +953,9 @@ yang_schema_yanglib_mount_parse(clixon_handle h,
         new++;
         yang_flag_set(yspec1, YANG_FLAG_SPEC_MOUNT);
     }
-    if (yang_cvec_add(yspec1, CGV_STRING, xpath) == NULL){
+    /* The mount-point may already be mounted, in which case its xpath is already registered */
+    if (cvec_find(yang_cvec_get(yspec1), xpath) == NULL &&
+        yang_cvec_add(yspec1, CGV_STRING, xpath) == NULL){
         yspec1 = NULL;
         goto done;
     }
