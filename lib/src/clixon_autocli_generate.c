@@ -1829,3 +1829,429 @@ yang2cli_stmt(clixon_handle h,
  done:
     return retval;
 }
+
+/*! Return 1 if ys or a descendant is a user-ordered list or leaf-list
+ *
+ * @param[in]  h   Clixon handle
+ * @param[in]  ys  Yang statement
+ * @retval     1   Yes
+ * @retval     0   No
+ * @retval    -1   Error
+ */
+static int
+yang2cli_insert_have(clixon_handle h,
+                     yang_stmt    *ys)
+{
+    int        retval = -1;
+    yang_stmt *yc;
+    yang_stmt *ygrouping;
+    char      *prefix = NULL;
+    char      *argument = NULL;
+    int        grouping_treeref = 0;
+    int        extvalue = 0;
+    int        inext;
+    int        ret;
+
+    if (ys == NULL)
+        goto none;
+    if (yang_find(ys, Y_STATUS, "obsolete") != NULL)
+        goto none;
+    if (yang_extension_value(ys, "skip", CLIXON_AUTOCLI_NS, &extvalue, NULL) < 0)
+        goto done;
+    if (extvalue == 1)
+        goto none;
+    if (!yang_config(ys))
+        goto none;
+    if (autocli_grouping_treeref(h, &grouping_treeref) < 0)
+        goto done;
+    switch (yang_keyword_get(ys)){
+    case Y_LEAF_LIST:
+        if (yang_find(ys, Y_ORDERED_BY, "user") != NULL)
+            goto yes;
+        goto none;
+    case Y_LIST:
+        if (yang_find(ys, Y_ORDERED_BY, "user") != NULL)
+            goto yes;
+        break;
+    case Y_USES:
+        if (!grouping_treeref)
+            goto none;
+        if (nodeid_split(yang_argument_get(ys), &prefix, &argument) < 0)
+            goto done;
+        if (ys_grouping_resolve(ys, prefix, argument, &ygrouping) < 0)
+            goto done;
+        if (ygrouping == NULL)
+            goto none;
+        if ((ret = yang2cli_insert_have(h, ygrouping)) < 0)
+            goto done;
+        if (ret == 1)
+            goto yes;
+        goto none;
+    case Y_CONTAINER:
+    case Y_CHOICE:
+    case Y_CASE:
+    case Y_GROUPING:
+    case Y_MODULE:
+    case Y_SUBMODULE:
+        break;
+    default:
+        goto none;
+    }
+    inext = 0;
+    while ((yc = yn_iter(ys, &inext)) != NULL){
+        if (grouping_treeref &&
+            yang_keyword_get(yc) != Y_USES &&
+            yang_flag_get(yc, YANG_FLAG_GROUPING))
+            continue;
+        if ((ret = yang2cli_insert_have(h, yc)) < 0)
+            goto done;
+        if (ret == 1)
+            goto yes;
+    }
+ none:
+    retval = 0;
+    goto done;
+ yes:
+    retval = 1;
+ done:
+    if (prefix)
+        free(prefix);
+    if (argument)
+        free(argument);
+    return retval;
+}
+
+/*! Generate overwrite_me callback with api-path and insert position
+ *
+ * @param[in]  h      Clixon handle
+ * @param[in]  ys     List or leaf-list
+ * @param[in]  where  first, last, before or after
+ * @param[out] cb     CLIgen buffer
+ * @retval     0      OK
+ * @retval    -1      Error
+ */
+static int
+yang2cli_insert_callback(clixon_handle h,
+                         yang_stmt    *ys,
+                         const char   *where,
+                         cbuf         *cb)
+{
+    int   retval = -1;
+    char *api_path_fmt = NULL;
+
+    if (yang2api_path_fmt(ys, 0, &api_path_fmt) < 0)
+        goto done;
+    cprintf(cb, ",%s(\"%s\"", GENERATE_CALLBACK, api_path_fmt);
+    if (gen_mtpoint_add(cb, ys) < 0)
+        goto done;
+    cprintf(cb, ",\"%s\")", where);
+    retval = 0;
+ done:
+    if (api_path_fmt)
+        free(api_path_fmt);
+    return retval;
+}
+
+/*! Generate first/last/before/after commands for a user-ordered node
+ *
+ * @param[in]  h      Clixon handle
+ * @param[in]  ys     List or leaf-list
+ * @param[in]  level  Indentation level
+ * @param[out] cb     CLIgen buffer
+ * @retval     0      OK
+ * @retval    -1      Error
+ */
+static int
+yang2cli_insert_where(clixon_handle h,
+                      yang_stmt    *ys,
+                      int           level,
+                      cbuf         *cb)
+{
+    int        retval = -1;
+    yang_stmt *yleaf;
+    cg_var    *cvi;
+    cvec      *cvk = NULL;
+    char      *keyname;
+    int        last_key;
+    int        keynr = 0;
+
+    cprintf(cb, "%*sfirst(\"Insert first\")", level*3, "");
+    if (yang2cli_insert_callback(h, ys, "first", cb) < 0)
+        goto done;
+    cprintf(cb, ";\n");
+    cprintf(cb, "%*slast(\"Insert last\")", level*3, "");
+    if (yang2cli_insert_callback(h, ys, "last", cb) < 0)
+        goto done;
+    cprintf(cb, ";\n");
+    cprintf(cb, "%*sbefore(\"Insert before\");\n%*s{\n", level*3, "", level*3, "");
+    if (yang_keyword_get(ys) == Y_LEAF_LIST){
+        cprintf(cb, "%*s", (level+1)*3, "");
+        if (yang2cli_leaf_var(h, ys, ys, NULL, cb, 0, 0, 0) < 0)
+            goto done;
+        if (yang2cli_insert_callback(h, ys, "before", cb) < 0)
+            goto done;
+        cprintf(cb, ";\n%*s}\n", level*3, "");
+        cprintf(cb, "%*safter(\"Insert after\");\n%*s{\n", level*3, "", level*3, "");
+        cprintf(cb, "%*s", (level+1)*3, "");
+        if (yang2cli_leaf_var(h, ys, ys, NULL, cb, 0, 0, 0) < 0)
+            goto done;
+        if (yang2cli_insert_callback(h, ys, "after", cb) < 0)
+            goto done;
+        cprintf(cb, ";\n%*s}\n", level*3, "");
+    }
+    else{
+        cvk = yang_cvec_get(ys);
+        cvi = NULL;
+        while ((cvi = cvec_each(cvk, cvi)) != NULL){
+            keyname = cv_string_get(cvi);
+            if ((yleaf = yang_find(ys, Y_LEAF, keyname)) == NULL){
+                clixon_err(OE_XML, 0, "List statement \"%s\" has no key leaf \"%s\"",
+                           yang_argument_get(ys), keyname);
+                goto done;
+            }
+            last_key = cvec_next(cvk, cvi)?0:1;
+            cprintf(cb, "%*s", (level+1+keynr)*3, "");
+            if (yang2cli_leaf_var(h, yleaf, yleaf, NULL, cb, 0, last_key?2:1, 0) < 0)
+                goto done;
+            if (last_key){
+                if (yang2cli_insert_callback(h, ys, "before", cb) < 0)
+                    goto done;
+            }
+            cprintf(cb, ";\n");
+            if (!last_key)
+                cprintf(cb, "%*s{\n", (level+1+keynr)*3, "");
+            keynr++;
+        }
+        while (keynr-- > 1)
+            cprintf(cb, "%*s}\n", (level+keynr)*3, "");
+        cprintf(cb, "%*s}\n", level*3, "");
+        cprintf(cb, "%*safter(\"Insert after\");\n%*s{\n", level*3, "", level*3, "");
+        keynr = 0;
+        cvi = NULL;
+        while ((cvi = cvec_each(cvk, cvi)) != NULL){
+            keyname = cv_string_get(cvi);
+            if ((yleaf = yang_find(ys, Y_LEAF, keyname)) == NULL){
+                clixon_err(OE_XML, 0, "List statement \"%s\" has no key leaf \"%s\"",
+                           yang_argument_get(ys), keyname);
+                goto done;
+            }
+            last_key = cvec_next(cvk, cvi)?0:1;
+            cprintf(cb, "%*s", (level+1+keynr)*3, "");
+            if (yang2cli_leaf_var(h, yleaf, yleaf, NULL, cb, 0, last_key?2:1, 0) < 0)
+                goto done;
+            if (last_key){
+                if (yang2cli_insert_callback(h, ys, "after", cb) < 0)
+                    goto done;
+            }
+            cprintf(cb, ";\n");
+            if (!last_key)
+                cprintf(cb, "%*s{\n", (level+1+keynr)*3, "");
+            keynr++;
+        }
+        while (keynr-- > 1)
+            cprintf(cb, "%*s}\n", (level+keynr)*3, "");
+        cprintf(cb, "%*s}\n", level*3, "");
+    }
+    retval = 0;
+ done:
+    return retval;
+}
+
+/* Forward declaration */
+static int yang2cli_insert_stmt(clixon_handle h, yang_stmt *ys, int level, cbuf *cb);
+
+/*! Generate insert CLI for a list
+ */
+static int
+yang2cli_insert_list(clixon_handle h,
+                     yang_stmt    *ys,
+                     int           level,
+                     cbuf         *cb)
+{
+    int        retval = -1;
+    yang_stmt *yc;
+    yang_stmt *yleaf;
+    cg_var    *cvi;
+    cvec      *cvk = NULL;
+    char      *keyname;
+    int        last_key;
+    int        keynr = 0;
+    int        inext;
+    int        grouping_treeref = 0;
+    int        userorder;
+
+    userorder = yang_find(ys, Y_ORDERED_BY, "user") != NULL;
+    if (autocli_grouping_treeref(h, &grouping_treeref) < 0)
+        goto done;
+    cprintf(cb, "%*s%s;\n%*s{\n", level*3, "", yang_argument_get(ys), level*3, "");
+    cvk = yang_cvec_get(ys);
+    cvi = NULL;
+    while ((cvi = cvec_each(cvk, cvi)) != NULL){
+        keyname = cv_string_get(cvi);
+        if ((yleaf = yang_find(ys, Y_LEAF, keyname)) == NULL){
+            clixon_err(OE_XML, 0, "List statement \"%s\" has no key leaf \"%s\"",
+                       yang_argument_get(ys), keyname);
+            goto done;
+        }
+        last_key = cvec_next(cvk, cvi)?0:1;
+        cprintf(cb, "%*s", (level+1+keynr)*3, "");
+        if (yang2cli_leaf_var(h, yleaf, yleaf, NULL, cb, 0, last_key?2:1, 0) < 0)
+            goto done;
+        cprintf(cb, ";\n%*s{\n", (level+1+keynr)*3, "");
+        keynr++;
+    }
+    if (userorder){
+        if (yang2cli_insert_where(h, ys, level+1+keynr, cb) < 0)
+            goto done;
+    }
+    inext = 0;
+    while ((yc = yn_iter(ys, &inext)) != NULL){
+        if (grouping_treeref &&
+            yang_keyword_get(yc) != Y_USES &&
+            yang_flag_get(yc, YANG_FLAG_GROUPING))
+            continue;
+        if (yang2cli_insert_stmt(h, yc, level+1+keynr, cb) < 0)
+            goto done;
+    }
+    while (keynr--)
+        cprintf(cb, "%*s}\n", (level+1+keynr)*3, "");
+    cprintf(cb, "%*s}\n", level*3, "");
+    retval = 0;
+ done:
+    return retval;
+}
+
+/*! Generate insert CLI for a user-ordered leaf-list
+ */
+static int
+yang2cli_insert_leaflist(clixon_handle h,
+                         yang_stmt    *ys,
+                         int           level,
+                         cbuf         *cb)
+{
+    int retval = -1;
+
+    cprintf(cb, "%*s%s;\n%*s{\n", level*3, "", yang_argument_get(ys), level*3, "");
+    cprintf(cb, "%*s", (level+1)*3, "");
+    if (yang2cli_leaf_var(h, ys, ys, NULL, cb, 0, 0, 0) < 0)
+        goto done;
+    cprintf(cb, ";\n%*s{\n", (level+1)*3, "");
+    if (yang2cli_insert_where(h, ys, level+2, cb) < 0)
+        goto done;
+    cprintf(cb, "%*s}\n%*s}\n", (level+1)*3, "", level*3, "");
+    retval = 0;
+ done:
+    return retval;
+}
+
+/*! Generate insert CLI for one YANG statement
+ *
+ * @param[in]  h      Clixon handle
+ * @param[in]  ys     Yang statement
+ * @param[in]  level  Indentation level
+ * @param[out] cb     CLIgen buffer
+ * @retval     0      OK
+ * @retval    -1      Error
+ */
+static int
+yang2cli_insert_stmt(clixon_handle h,
+                     yang_stmt    *ys,
+                     int           level,
+                     cbuf         *cb)
+{
+    int        retval = -1;
+    yang_stmt *yc;
+    yang_stmt *ygrouping;
+    char      *prefix = NULL;
+    char      *argument = NULL;
+    int        grouping_treeref = 0;
+    int        inext;
+    int        ret;
+
+    if ((ret = yang2cli_insert_have(h, ys)) < 0)
+        goto done;
+    if (ret == 0)
+        goto ok;
+    if (autocli_grouping_treeref(h, &grouping_treeref) < 0)
+        goto done;
+    switch (yang_keyword_get(ys)){
+    case Y_CONTAINER:
+        cprintf(cb, "%*s%s;\n%*s{\n", level*3, "", yang_argument_get(ys), level*3, "");
+        inext = 0;
+        while ((yc = yn_iter(ys, &inext)) != NULL){
+            if (grouping_treeref &&
+                yang_keyword_get(yc) != Y_USES &&
+                yang_flag_get(yc, YANG_FLAG_GROUPING))
+                continue;
+            if (yang2cli_insert_stmt(h, yc, level+1, cb) < 0)
+                goto done;
+        }
+        cprintf(cb, "%*s}\n", level*3, "");
+        break;
+    case Y_LIST:
+        if (yang2cli_insert_list(h, ys, level, cb) < 0)
+            goto done;
+        break;
+    case Y_LEAF_LIST:
+        if (yang2cli_insert_leaflist(h, ys, level, cb) < 0)
+            goto done;
+        break;
+    case Y_USES:
+        if (!grouping_treeref)
+            break;
+        if (nodeid_split(yang_argument_get(ys), &prefix, &argument) < 0)
+            goto done;
+        if (ys_grouping_resolve(ys, prefix, argument, &ygrouping) < 0)
+            goto done;
+        if (ygrouping != NULL){
+            inext = 0;
+            while ((yc = yn_iter(ygrouping, &inext)) != NULL)
+                if (yang2cli_insert_stmt(h, yc, level, cb) < 0)
+                    goto done;
+        }
+        break;
+    case Y_CHOICE:
+    case Y_CASE:
+    case Y_MODULE:
+    case Y_SUBMODULE:
+        inext = 0;
+        while ((yc = yn_iter(ys, &inext)) != NULL){
+            if (grouping_treeref &&
+                yang_keyword_get(yc) != Y_USES &&
+                yang_flag_get(yc, YANG_FLAG_GROUPING))
+                continue;
+            if (yang2cli_insert_stmt(h, yc, level, cb) < 0)
+                goto done;
+        }
+        break;
+    default:
+        break;
+    }
+ ok:
+    retval = 0;
+ done:
+    if (prefix)
+        free(prefix);
+    if (argument)
+        free(argument);
+    return retval;
+}
+
+/*! Generate insert CLI syntax for a YANG module or other statement
+ *
+ * @param[in]  h      Clixon handle
+ * @param[in]  ys     Yang statement, typically a module
+ * @param[in]  level  Indentation level
+ * @param[out] cb     CLIgen buffer
+ * @retval     0      OK
+ * @retval    -1      Error
+ * @see yang2cli_stmt
+ */
+int
+yang2cli_insert(clixon_handle h,
+                yang_stmt    *ys,
+                int           level,
+                cbuf         *cb)
+{
+    return yang2cli_insert_stmt(h, ys, level, cb);
+}

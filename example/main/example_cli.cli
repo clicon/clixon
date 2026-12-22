@@ -46,6 +46,7 @@ set default {
 }
 merge @datamodel, cli_auto_merge();
 create @datamodel, cli_auto_create();
+insert("Insert or move an ordered-by user entry") @datamodelinsert, cli_auto_insert();
 delete("Delete a configuration item") {
       @datamodel, @add:leafref-no-refer, @add:ac-strict-expand, cli_auto_del();
       all("Delete whole candidate configuration"), delete_all("candidate");

@@ -23,9 +23,16 @@ Clixon adds some features and structure to CLIgen which include:
   set    @datamodel, cli_set();
   merge  @datamodel, cli_merge();
   create @datamodel, cli_create();
+  insert @datamodelinsert, cli_insert();
   show   @datamodel, cli_show_auto("running", "xml");              
   ```
   The commands (eg `cli_set`) will be called with the first argument an api-path to the referenced object.
+  `@datamodelinsert` is generated for YANG lists and leaf-lists with `ordered-by user`. Example:
+  ```
+  insert acl rule deny before allow
+  insert acl rule deny first
+  ```
+  If the entry does not exist it is created at the given position. If it exists it is moved.
 * The CLIgen `treename` syntax does not work.
 
 ## History
