@@ -470,18 +470,15 @@ xp_eval_step(xp_ctx     *xc0,
     case A_DESCENDANT_OR_SELF:
         for (i=0; i<xc->xc_size; i++){
             xv = xc->xc_nodeset[i];
+            /* self, if it matches the node test */
+            if (nodetest_eval(xv, xs->xs_c0, nsc, localonly, ns2) == 1)
+                if (cxvec_append(xv, &vec, &veclen) < 0)
+                    goto done;
             if (nodetest_recursive(xv, xs->xs_c0, CX_ELMNT, 0x0, nsc, localonly, ns2, &vec, &veclen) < 0)
                 goto done;
         }
-        for (i=0; i<veclen; i++){
-            x = vec[i];
-            if (cxvec_append(x, &xc->xc_nodeset, &xc->xc_size) < 0)
-                goto done;
-        }
-        if (vec){
-            free(vec);
-            vec = NULL;
-        }
+        ctx_nodeset_replace(xc, vec, veclen);
+        vec = NULL; /* xc owns vec now */
         break;
     case A_DESCENDANT:
         for (i=0; i<xc->xc_size; i++){
@@ -490,6 +487,7 @@ xp_eval_step(xp_ctx     *xc0,
                 goto done;
         }
         ctx_nodeset_replace(xc, vec, veclen);
+        vec = NULL; /* xc owns vec now */
         break;
     case A_FOLLOWING:
         break;

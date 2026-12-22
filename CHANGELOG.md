@@ -86,6 +86,7 @@ Developers may need to change their code
 
 ### Corrected Bugs
 
+* Fixed: XPath /descendant:: could cause crash
 * Fixed: [An empty value passes leafref validation](https://github.com/clicon/clixon/issues/647)
 * Fixed: XPath absolute path changed the context node of sibling sub-expressions
 * Fixed: [XPath deref() does not work properly](https://github.com/clicon/clixon/issues/726)
