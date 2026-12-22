@@ -149,10 +149,10 @@ expectpart "$($clixon_cli -1 -f $cfg insert acl rule deny before allow)" 0 "^$"
 expectpart "$($clixon_cli -1 -f $cfg show config)" 0 "<rule><name>deny</name></rule><rule><name>allow</name></rule>"
 
 new "negative: ordered-by system leaf-list"
-expectpart "$($clixon_cli -1 -f $cfg insert sl a before b)" 255 "CLI syntax error"
+expectpart "$($clixon_cli -1 -f $cfg -l o insert sl a before b)" 255 "CLI syntax error"
 
 new "negative: ordered-by system list"
-expectpart "$($clixon_cli -1 -f $cfg insert sr a before b)" 255 "CLI syntax error"
+expectpart "$($clixon_cli -1 -f $cfg -l o insert sr a before b)" 255 "CLI syntax error"
 
 new "negative: missing neighbour"
 expectpart "$($clixon_cli -1 -f $cfg -l o insert ur a before missing)" 255 "missing-instance"
