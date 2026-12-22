@@ -534,10 +534,8 @@ match_leafref_child_leaflist(cxobj     *x0p,
     cxobj *xf = NULL;
 
     name = yang_argument_get(yc);
-    if (clixon_xml_parse_va(YB_NONE, NULL, &xf, NULL, "<%s>%s</%s>",
-                            name, body, name) < 0)
-        goto done;
-    if (xml_rootchild(xf, 0, &xf) < 0)
+    /* Build directly (not parse) so that body needs no XML escaping */
+    if ((xf = xml_new_body(name, NULL, body)) == NULL)
         goto done;
     xml_spec_set(xf, yc);
     if (match_base_child(x0p, xf, yc, x0cp) < 0)
@@ -576,15 +574,12 @@ match_leafref_child_list(cxobj     *x0,
     if (xml2ns(x0, NULL, &ns) < 0)
         goto done;
     name = yang_argument_get(yc);
-    if (clixon_xml_parse_va(YB_NONE, NULL, &x1, NULL, "<%s xmlns=\"%s\"><%s>%s</%s></%s>",
-                            name,
-                            ns,
-                            xml_name(x0),
-                            body,
-                            xml_name(x0),
-                            name) < 0)
+    /* Build directly (not parse) so that body needs no XML escaping */
+    if ((x1 = xml_new(name, NULL, CX_ELMNT)) == NULL)
         goto done;
-    if (xml_rootchild(x1, 0, &x1) < 0)
+    if (xmlns_set(x1, NULL, ns) < 0)
+        goto done;
+    if (xml_new_body(xml_name(x0), x1, body) == NULL)
         goto done;
     xml_spec_set(x1, yc);
     if ((ret = xml_bind_yang(NULL, x1, YB_PARENT, NULL, 0, NULL)) < 0)
@@ -647,9 +642,6 @@ leafref_opt_search(char      *xpath,
             myx = x0;
     }
     else {
-        fprintf(stderr, "%s y0: %s y0p:%s\n", __FUNCTION__,
-                yang_key2str(yang_keyword_get(y0)),
-                yang_key2str(yang_keyword_get(y0p)));
         if (match_leafref_child_leaflist(x0p, y0, body, &myx) < 0)
             goto done;
     }
