@@ -204,12 +204,18 @@ validate_leafref_err(char      *xpath,
             goto done;
         }
         cprintf(cbm, "%s", msg);
-        cprintf(cbi, "%s", body);
+        /* info is parsed as XML, escape body */
+        if (xml_chardata_cbuf_append(cbi, 0, body) < 0)
+            goto done;
     }
     else{
         if (validate_errmsg(&cbm, xt, yt) < 0)
             goto done;
-        cprintf(cbi, "<%s>%s</%s>", xml_name(xt), body, xml_name(xt));
+        /* info is parsed as XML, escape body */
+        cprintf(cbi, "<%s>", xml_name(xt));
+        if (xml_chardata_cbuf_append(cbi, 0, body) < 0)
+            goto done;
+        cprintf(cbi, "</%s>", xml_name(xt));
     }
     if (xret && netconf_missing_yang_xml(xret, xpath, "instance-required",   cbuf_get(cbi), cbuf_get(cbm)) < 0)
         goto done;

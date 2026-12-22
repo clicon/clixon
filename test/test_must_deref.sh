@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Test YANG must with deref() of a leafref, combined with a local condition
-# Modeled on a downstream case:
-#   leaf filter-ruleset (leafref to ruleset name) with must:
-#     "not(starts-with(../if-name, 'gwlb_tunnel')) or "
+#   leaf policy (leafref to policy name) with must:
+#     "not(starts-with(../if-name, 'tunnel')) or "
 #     "not(deref(.)/../rules/rule[direction = 'out'])"
 # deref() jumps to the leafref target, which may be anywhere in the tree.
 # Therefore the must needs to be re-evaluated also when only the
-# referenced ruleset changes, and the interface entry itself is unchanged.
+# referenced policy changes, and the interface entry itself is unchanged.
 # The test does not depend on debug logs so it can be run on older releases.
 
 # Magic line must be first in script (see README.md)
@@ -38,9 +37,9 @@ module test {
    prefix t;
    revision 2026-12-16;
 
-   container vpf-config {
-      container filter-rulesets {
-         list ruleset {
+   container system {
+      container policies {
+         list policy {
             key name;
             leaf name {
                type string;
@@ -64,13 +63,13 @@ module test {
             leaf if-name {
                type string;
             }
-            leaf filter-ruleset {
+            leaf policy {
                type leafref {
-                  path "/t:vpf-config/t:filter-rulesets/t:ruleset/t:name";
+                  path "/t:system/t:policies/t:policy/t:name";
                }
-               must "not(starts-with(../if-name, 'gwlb_tunnel')) or "
+               must "not(starts-with(../if-name, 'tunnel')) or "
                   + "not(deref(.)/../rules/rule[direction = 'out'])" {
-                  error-message "A filter ruleset with an OUT rule cannot be applied to a GWLB interface.";
+                  error-message "A policy with an OUT rule cannot be applied to a tunnel interface.";
                }
             }
          }
@@ -79,7 +78,7 @@ module test {
 }
 EOF
 
-ERRMSG="A filter ruleset with an OUT rule cannot be applied to a GWLB interface"
+ERRMSG="A policy with an OUT rule cannot be applied to a tunnel interface"
 
 # Edit candidate (merge)
 # Args: 1: config xml
@@ -138,39 +137,44 @@ fi
 new "wait backend"
 wait_backend
 
-# 1. Same as downstream config: all in one edit, out rule on gwlb interface
-new "1. add ruleset foo with out rule and gwlb_tunnel0 referring to it"
-edit "<vpf-config xmlns=\"urn:example:test\"><filter-rulesets><ruleset><name>foo</name><rules><rule><sequence>1</sequence><direction>out</direction></rule></rules></ruleset></filter-rulesets><interfaces><interface><if-name>gwlb_tunnel0</if-name><filter-ruleset>foo</filter-ruleset></interface></interfaces></vpf-config>"
+# 1. All in one edit, out rule on tunnel interface
+new "1. add policy foo with out rule and tunnel0 referring to it"
+edit "<system xmlns=\"urn:example:test\"><policies><policy><name>foo</name><rules><rule><sequence>1</sequence><direction>out</direction></rule></rules></policy></policies><interfaces><interface><if-name>tunnel0</if-name><policy>foo</policy></interface></interfaces></system>"
 fail_commit
 
-# 2. Valid: ruleset with only in rule on gwlb interface
-new "2. add ruleset foo with in rule and gwlb_tunnel0 referring to it"
-edit "<vpf-config xmlns=\"urn:example:test\"><filter-rulesets><ruleset><name>foo</name><rules><rule><sequence>1</sequence><direction>in</direction></rule></rules></ruleset></filter-rulesets><interfaces><interface><if-name>gwlb_tunnel0</if-name><filter-ruleset>foo</filter-ruleset></interface></interfaces></vpf-config>"
+# 2. Valid: policy with only in rule on tunnel interface
+new "2. add policy foo with in rule and tunnel0 referring to it"
+edit "<system xmlns=\"urn:example:test\"><policies><policy><name>foo</name><rules><rule><sequence>1</sequence><direction>in</direction></rule></rules></policy></policies><interfaces><interface><if-name>tunnel0</if-name><policy>foo</policy></interface></interfaces></system>"
 ok_commit
 
 # 3. Change only the referenced rule, interface unchanged
 new "3. change only rule direction to out (interface unchanged)"
-edit "<vpf-config xmlns=\"urn:example:test\"><filter-rulesets><ruleset><name>foo</name><rules><rule><sequence>1</sequence><direction>out</direction></rule></rules></ruleset></filter-rulesets></vpf-config>"
+edit "<system xmlns=\"urn:example:test\"><policies><policy><name>foo</name><rules><rule><sequence>1</sequence><direction>out</direction></rule></rules></policy></policies></system>"
 fail_commit
 
-# 4. Add a new out rule to the referenced ruleset, interface unchanged
+# 4. Add a new out rule to the referenced policy, interface unchanged
 new "4. add a second rule with direction out (interface unchanged)"
-edit "<vpf-config xmlns=\"urn:example:test\"><filter-rulesets><ruleset><name>foo</name><rules><rule><sequence>2</sequence><direction>out</direction></rule></rules></ruleset></filter-rulesets></vpf-config>"
+edit "<system xmlns=\"urn:example:test\"><policies><policy><name>foo</name><rules><rule><sequence>2</sequence><direction>out</direction></rule></rules></policy></policies></system>"
 fail_commit
 
-# 5. Re-point the interface to another ruleset with an out rule
-new "5. add ruleset bar with out rule, commit ok (not referenced)"
-edit "<vpf-config xmlns=\"urn:example:test\"><filter-rulesets><ruleset><name>bar</name><rules><rule><sequence>1</sequence><direction>out</direction></rule></rules></ruleset></filter-rulesets></vpf-config>"
+# 5. Re-point the interface to another policy with an out rule
+new "5. add policy bar with out rule, commit ok (not referenced)"
+edit "<system xmlns=\"urn:example:test\"><policies><policy><name>bar</name><rules><rule><sequence>1</sequence><direction>out</direction></rule></rules></policy></policies></system>"
 ok_commit
 
-new "5. point gwlb_tunnel0 to bar"
-edit "<vpf-config xmlns=\"urn:example:test\"><interfaces><interface><if-name>gwlb_tunnel0</if-name><filter-ruleset>bar</filter-ruleset></interface></interfaces></vpf-config>"
+new "5. point tunnel0 to bar"
+edit "<system xmlns=\"urn:example:test\"><interfaces><interface><if-name>tunnel0</if-name><policy>bar</policy></interface></interfaces></system>"
 fail_commit
 
-# 6. Non-gwlb interface may use a ruleset with an out rule
+# 6. Non-tunnel interface may use a policy with an out rule
 new "6. eth0 referring to bar (out rule) is ok"
-edit "<vpf-config xmlns=\"urn:example:test\"><interfaces><interface><if-name>eth0</if-name><filter-ruleset>bar</filter-ruleset></interface></interfaces></vpf-config>"
+edit "<system xmlns=\"urn:example:test\"><interfaces><interface><if-name>eth0</if-name><policy>bar</policy></interface></interfaces></system>"
 ok_commit
+
+# 7. Empty leafref value: deref() refers to the policy with empty name
+new "7. add policy with empty name and out rule, tunnel1 with empty policy"
+edit "<system xmlns=\"urn:example:test\"><policies><policy><name/><rules><rule><sequence>1</sequence><direction>out</direction></rule></rules></policy></policies><interfaces><interface><if-name>tunnel1</if-name><policy/></interface></interfaces></system>"
+fail_commit
 
 if [ $BE -ne 0 ]; then
     new "Kill backend"

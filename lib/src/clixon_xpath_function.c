@@ -335,8 +335,10 @@ xp_function_deref(xp_ctx            *xc,
     if (xr0->xc_type == XT_NODESET && xr0->xc_size > 0){
         xv = xr0->xc_nodeset[0];
         if ((ys = xml_spec(xv)) != NULL &&
-            (yang_keyword_get(ys) == Y_LEAF || yang_keyword_get(ys) == Y_LEAF_LIST) &&
-            (body = xml_body(xv)) != NULL){
+            (yang_keyword_get(ys) == Y_LEAF || yang_keyword_get(ys) == Y_LEAF_LIST)){
+            /* Empty value is a value, as in validate_leafref */
+            if ((body = xml_body(xv)) == NULL)
+                body = "";
             /* Get resolved base type */
             if (yang_type_get(ys, NULL, &yt, NULL, NULL, NULL, NULL, NULL) < 0)
                 goto done;
@@ -350,8 +352,9 @@ xp_function_deref(xp_ctx            *xc,
                     goto done;
                 /* Only the nodes that the leafref value refers to */
                 for (i=0; i<tlen; i++){
-                    if ((tbody = xml_body(tvec[i])) != NULL &&
-                        strcmp(tbody, body) == 0)
+                    if ((tbody = xml_body(tvec[i])) == NULL)
+                        tbody = "";
+                    if (strcmp(tbody, body) == 0)
                         if (cxvec_append(tvec[i], &xr->xc_nodeset, &xr->xc_size) < 0)
                             goto done;
                 }
