@@ -92,6 +92,16 @@ module clixon-example {
             description "Event severity description.";
         }
     }
+    rpc send-notification {
+        description "Test RPC: send an event on the EXAMPLE stream.
+                     The payload is anydata so tests can inject both valid
+                     and invalid notifications.";
+        input {
+            anydata xml {
+                description "Notification payload, for example <event>...</event>.";
+            }
+        }
+    }
     rpc client-rpc {
         description "Example local client-side RPC that is processed by the
                      the netconf/restconf and not sent to the backend.
