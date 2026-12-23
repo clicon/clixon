@@ -83,6 +83,140 @@
 #include "clixon_nacm.h"
 #include "banned.h"
 
+/*! Return whether a NACM group contains username in its user-name leaf-list
+ *
+ * @param[in] xgroup    NACM group node
+ * @param[in] username  User name to match
+ * @retval    1         Match
+ * @retval    0         No match
+ */
+static int
+nacm_group_has_user(cxobj      *xgroup,
+                    const char *username)
+{
+    cxobj *x = NULL;
+    int    ix = 0;
+    char  *body;
+
+    if (xgroup == NULL || username == NULL)
+        return 0;
+    while ((x = xml_child_iter(xgroup, &ix, CX_ELMNT)) != NULL){
+        if (strcmp(xml_name(x), "user-name") != 0)
+            continue;
+        if ((body = xml_body(x)) != NULL && strcmp(body, username) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+/*! Find NACM groups that contain username
+ *
+ * Walks groups/group and matches user-name in C, so username is not
+ * interpolated into an XPath expression.
+ * @param[in]  xnacm     NACM XML tree
+ * @param[in]  username  User name
+ * @param[out] gvecp     Malloced vector of group nodes. Free with free()
+ * @param[out] glenp     Number of entries in *gvecp
+ * @retval     0         OK
+ * @retval    -1         Error
+ */
+static int
+nacm_groups_by_username(cxobj       *xnacm,
+                        const char  *username,
+                        cxobj     ***gvecp,
+                        size_t      *glenp)
+{
+    int     retval = -1;
+    cxobj  *xgroups;
+    cxobj  *xgroup = NULL;
+    cxobj **gvec = NULL;
+    size_t  glen = 0;
+    int     ix = 0;
+
+    *gvecp = NULL;
+    *glenp = 0;
+    if (xnacm == NULL || username == NULL)
+        goto ok;
+    if ((xgroups = xml_find(xnacm, "groups")) == NULL)
+        goto ok;
+    while ((xgroup = xml_child_iter(xgroups, &ix, CX_ELMNT)) != NULL){
+        if (strcmp(xml_name(xgroup), "group") != 0)
+            continue;
+        if (nacm_group_has_user(xgroup, username) == 0)
+            continue;
+        if (cxvec_append(xgroup, &gvec, &glen) < 0)
+            goto done;
+    }
+ ok:
+    *gvecp = gvec;
+    *glenp = glen;
+    gvec = NULL;
+    retval = 0;
+ done:
+    if (gvec)
+        free(gvec);
+    return retval;
+}
+
+/*! Find NACM group by name
+ *
+ * Walks groups/group and matches name in C, so groupname is not
+ * interpolated into an XPath expression.
+ * @param[in] xnacm      NACM XML tree
+ * @param[in] groupname  Group name
+ * @retval    xgroup     Group node, or NULL if not found
+ */
+static cxobj *
+nacm_group_by_name(cxobj      *xnacm,
+                   const char *groupname)
+{
+    cxobj *xgroups;
+    cxobj *xgroup = NULL;
+    char  *name;
+    int    ix = 0;
+
+    if (xnacm == NULL || groupname == NULL)
+        return NULL;
+    if ((xgroups = xml_find(xnacm, "groups")) == NULL)
+        return NULL;
+    while ((xgroup = xml_child_iter(xgroups, &ix, CX_ELMNT)) != NULL){
+        if (strcmp(xml_name(xgroup), "group") != 0)
+            continue;
+        name = xml_find_body(xgroup, "name");
+        if (name != NULL && strcmp(name, groupname) == 0)
+            return xgroup;
+    }
+    return NULL;
+}
+
+/*! Return whether a rule-list contains group name
+ *
+ * Matches the "group" leaf-list in C so group names are not interpolated
+ * into an XPath expression.
+ * @param[in] rlist  NACM rule-list node
+ * @param[in] gname  Group name, or "*" for the wildcard entry
+ * @retval    1      Match
+ * @retval    0      No match
+ */
+static int
+nacm_rule_list_has_group(cxobj      *rlist,
+                         const char *gname)
+{
+    cxobj *x = NULL;
+    int    ix = 0;
+    char  *body;
+
+    if (rlist == NULL || gname == NULL)
+        return 0;
+    while ((x = xml_child_iter(rlist, &ix, CX_ELMNT)) != NULL){
+        if (strcmp(xml_name(x), "group") != 0)
+            continue;
+        if ((body = xml_body(x)) != NULL && strcmp(body, gname) == 0)
+            return 1;
+    }
+    return 0;
+}
+
 /*! Augment gvec with NACM groups whose name matches a peer's OS group memberships
  *
  * Implements RFC 8341 §3.3.4.5: when enable-external-groups is true, the server
@@ -94,7 +228,6 @@
  * that group is checked; under exact/except creds explicit groupname is
  * ignored to prevent privilege escalation.
  * @param[in]     xnacm    NACM XML tree
- * @param[in]     nsc      Namespace context for xnacm
  * @param[in]     cred     NACM credentials mode (none/exact/except)
  * @param[in]     peername Peer OS username (from socket credentials)
  * @param[in]     username Authenticated NACM user (from cl:username)
@@ -106,7 +239,6 @@
 static int
 nacm_external_groups_add(clixon_handle            h,
                          cxobj                   *xnacm,
-                         cvec                    *nsc,
                          const char              *username,
                          cxobj                 ***gvecp,
                          size_t                  *glenp)
@@ -161,7 +293,7 @@ nacm_external_groups_add(clixon_handle            h,
     for (i = 0; i < nosgroups; i++){
         if (osgroups[i] == NULL)
             continue;
-        xgroup = xpath_first(xnacm, nsc, "groups/group[name='%s']", osgroups[i]);
+        xgroup = nacm_group_by_name(xnacm, osgroups[i]);
         if (xgroup == NULL)
             continue;
         /* Skip if already in gvec (static user-name match) */
@@ -416,10 +548,10 @@ nacm_rpc(clixon_handle h,
         goto step10;
     }
     /* User's group */
-    if (xpath_vec(xnacm, nsc, "groups/group[user-name='%s']", &gvec, &glen, username) < 0)
+    if (nacm_groups_by_username(xnacm, username, &gvec, &glen) < 0)
         goto done;
     /* Augment with OS groups from transport layer */
-    if (nacm_external_groups_add(h, xnacm, nsc, username, &gvec, &glen) < 0)
+    if (nacm_external_groups_add(h, xnacm, username, &gvec, &glen) < 0)
         goto done;
     /* 5. If no groups are found, continue with step 10. */
     if (glen == 0)
@@ -435,7 +567,7 @@ nacm_rpc(clixon_handle h,
         /* Loop through user's group to find match in this rule-list */
         for (j=0; j<glen; j++){
             gname = xml_find_body(gvec[j], "name");
-            if (xpath_first(rlist, nsc, ".[group='%s']", gname)!=NULL)
+            if (nacm_rule_list_has_group(rlist, gname))
                 break; /* found */
         }
         if (j==glen) /* not found */
@@ -624,7 +756,7 @@ nacm_datanode_prepare(clixon_handle    h,
         /* Loop through user's group to find match in this rule-list */
         for (j=0; j<glen; j++){
             gname = xml_find_body(gvec[j], "name");
-            if (xpath_first(rlist, nsc, ".[group='%s']", gname)!=NULL)
+            if (nacm_rule_list_has_group(rlist, gname))
                 break; /* found */
         }
         if (j==glen) /* not found */
@@ -958,10 +1090,10 @@ nacm_datanode_write(clixon_handle    h,
     if (username == NULL)
         goto step9;
     /* User's group */
-    if (xpath_vec(xnacm, nsc, "groups/group[user-name='%s']", &gvec, &glen, username) < 0)
+    if (nacm_groups_by_username(xnacm, username, &gvec, &glen) < 0)
         goto done;
     /* Augment with OS groups from transport layer */
-    if (nacm_external_groups_add(h, xnacm, nsc, username, &gvec, &glen) < 0)
+    if (nacm_external_groups_add(h, xnacm, username, &gvec, &glen) < 0)
         goto done;
     /* 4. If no groups are found, continue with step 9. */
     if (glen == 0)
@@ -1257,10 +1389,10 @@ nacm_datanode_read1(clixon_handle h,
     if (username == NULL)
         goto step9;
     /* User's group */
-    if (xpath_vec(xnacm, nsc, "groups/group[user-name='%s']", &gvec, &glen, username) < 0)
+    if (nacm_groups_by_username(xnacm, username, &gvec, &glen) < 0)
         goto done;
     /* Augment with OS groups from transport layer */
-    if (nacm_external_groups_add(h, xnacm, nsc, username, &gvec, &glen) < 0)
+    if (nacm_external_groups_add(h, xnacm, username, &gvec, &glen) < 0)
         goto done;
     /* 4. If no groups are found (glen=0), continue and check read-default 
           in step 11. */
@@ -1441,6 +1573,242 @@ nacm_access_check(clixon_handle h,
  permit:
     retval = 1;
     goto done;
+}
+
+/*! Load the currently active NACM configuration tree, per CLICON_NACM_MODE
+ *
+ * Same tree resolution as the start of nacm_access_pre(), factored out so
+ * read-only group/user lookups (nacm_user_groups(), nacm_group_users())
+ * don't need to run inside an NACM RPC/data enforcement pass.
+ * If NACM is disabled or no NACM config exists, *xnacmp is set to NULL.
+ * A datastore read or validation error is reported via clixon_err() and
+ * returns -1, so the validation message in xerr is not dropped.
+ *
+ * @param[in]  h      Clixon handle
+ * @param[out] xnacmp NACM XML tree (the <nacm> element), or NULL if no NACM
+ *                     config exists or NACM is disabled. Free with xml_free().
+ * @retval     0      OK (xnacmp may be NULL)
+ * @retval    -1      Error
+ */
+static int
+nacm_config_get(clixon_handle h,
+                cxobj       **xnacmp)
+{
+    int    retval = -1;
+    char  *mode;
+    cxobj *x;
+    cxobj *xnacm0 = NULL;
+    cxobj *xnacm = NULL;
+    cvec  *nsc = NULL;
+    cxobj *xerr = NULL;
+    cbuf  *cb = NULL;
+    int    ret;
+
+    *xnacmp = NULL;
+    mode = clicon_option_str(h, "CLICON_NACM_MODE");
+    if (mode == NULL || strcmp(mode, "disabled") == 0)
+        goto ok;
+    else if (strcmp(mode, "external") == 0){
+        if ((x = clicon_nacm_ext(h)) != NULL)
+            if ((xnacm0 = xml_dup(x)) == NULL)
+                goto done;
+    }
+    else if (strcmp(mode, "internal") == 0){
+        if ((ret = xmldb_get0(h, "running", YB_MODULE, NULL, "nacm", 1, 0, &xnacm0, NULL, &xerr)) < 0)
+            goto done;
+        if (ret == 0){ /* datastore validation failed */
+            if ((cb = cbuf_new()) == NULL){
+                clixon_err(OE_UNIX, errno, "cbuf_new");
+                goto done;
+            }
+            if (xerr != NULL &&
+                clixon_xml2cbuf(cb, xerr, 0, 0, NULL, -1, 0) < 0)
+                goto done;
+            clixon_err(OE_DB, 0, "NACM datastore validation failed: %s",
+                       cbuf_get(cb) ? cbuf_get(cb) : "");
+            goto done;
+        }
+    }
+    else{
+        clixon_err(OE_XML, 0, "Invalid NACM mode: %s", mode);
+        goto done;
+    }
+    if (xnacm0 == NULL)
+        goto ok;
+    if ((nsc = xml_nsctx_init(NULL, NACM_NS)) == NULL)
+        goto done;
+    if ((xnacm = xpath_first(xnacm0, nsc, "nacm")) == NULL)
+        goto ok;
+    if (xml_rootchild_node(xnacm0, xnacm) < 0)
+        goto done;
+    xnacm0 = NULL;
+    *xnacmp = xnacm;
+    xnacm = NULL;
+ ok:
+    retval = 0;
+ done:
+    if (nsc)
+        xml_nsctx_free(nsc);
+    if (xnacm0)
+        xml_free(xnacm0);
+    if (xnacm)
+        xml_free(xnacm);
+    if (xerr)
+        xml_free(xerr);
+    if (cb)
+        cbuf_free(cb);
+    return retval;
+}
+
+/*! Get names of all NACM groups a user is statically assigned to
+ *
+ * Looks up static group membership ("groups/group[user-name=username]") in
+ * the currently active NACM configuration (see CLICON_NACM_MODE). Does not
+ * include groups added dynamically via "enable-external-groups" (the OS
+ * groups of a connected peer), since resolving those needs a live
+ * transport-layer peer identity this standalone lookup does not have --
+ * see user2groups() for plain OS group membership instead.
+ *
+ * @param[in]  h         Clixon handle
+ * @param[in]  username  NACM user name to look up
+ * @param[out] groupsp   Malloced array of malloced group name strings, or
+ *                        NULL if the user is in no group. Caller frees each
+ *                        entry and the array.
+ * @param[out] ngroupsp  Number of entries in *groupsp
+ * @retval     0         OK
+ * @retval    -1         Error
+ */
+int
+nacm_user_groups(clixon_handle h,
+                 const char   *username,
+                 char       ***groupsp,
+                 int          *ngroupsp)
+{
+    int      retval = -1;
+    cxobj   *xnacm = NULL;
+    cxobj  **gvec = NULL;
+    size_t   glen = 0;
+    char   **groups = NULL;
+    char   **g2;
+    int      ngroups = 0;
+    char    *gname;
+    int      i;
+
+    if (username == NULL){
+        clixon_err(OE_XML, EINVAL, "username is NULL");
+        goto done;
+    }
+    if (nacm_config_get(h, &xnacm) < 0)
+        goto done;
+    if (xnacm == NULL)
+        goto ok; /* no NACM config: no groups */
+    if (nacm_groups_by_username(xnacm, username, &gvec, &glen) < 0)
+        goto done;
+    for (i = 0; (size_t)i < glen; i++){
+        if ((gname = xml_find_body(gvec[i], "name")) == NULL)
+            continue;
+        if ((g2 = realloc(groups, (ngroups + 1) * sizeof(char *))) == NULL){
+            clixon_err(OE_UNIX, errno, "realloc");
+            goto done;
+        }
+        groups = g2;
+        if ((groups[ngroups] = strdup(gname)) == NULL){
+            clixon_err(OE_UNIX, errno, "strdup");
+            goto done;
+        }
+        ngroups++;
+    }
+ ok:
+    *groupsp = groups;
+    *ngroupsp = ngroups;
+    groups = NULL;
+    retval = 0;
+ done:
+    if (groups){
+        for (i = 0; i < ngroups; i++)
+            if (groups[i])
+                free(groups[i]);
+        free(groups);
+    }
+    if (gvec)
+        free(gvec);
+    if (xnacm)
+        xml_free(xnacm);
+    return retval;
+}
+
+/*! Get names of all users statically assigned to a NACM group
+ *
+ * Looks up the "user-name" leaf-list of "groups/group[name=groupname]" in
+ * the currently active NACM configuration (see CLICON_NACM_MODE).
+ *
+ * @param[in]  h         Clixon handle
+ * @param[in]  groupname NACM group name to look up
+ * @param[out] usersp    Malloced array of malloced user name strings, or
+ *                        NULL if the group is empty or does not exist.
+ *                        Caller frees each entry and the array.
+ * @param[out] nusersp   Number of entries in *usersp
+ * @retval     0         OK
+ * @retval    -1         Error
+ */
+int
+nacm_group_users(clixon_handle h,
+                 const char   *groupname,
+                 char       ***usersp,
+                 int          *nusersp)
+{
+    int      retval = -1;
+    cxobj   *xnacm = NULL;
+    cxobj   *xgroup;
+    cxobj   *xuser = NULL;
+    char   **users = NULL;
+    char   **u2;
+    int      nusers = 0;
+    char    *uname;
+    int      i;
+    int      ix = 0;
+
+    if (groupname == NULL){
+        clixon_err(OE_XML, EINVAL, "groupname is NULL");
+        goto done;
+    }
+    if (nacm_config_get(h, &xnacm) < 0)
+        goto done;
+    if (xnacm == NULL)
+        goto ok; /* no NACM config: no users */
+    if ((xgroup = nacm_group_by_name(xnacm, groupname)) == NULL)
+        goto ok; /* group does not exist: no users */
+    while ((xuser = xml_child_iter(xgroup, &ix, CX_ELMNT)) != NULL){
+        if (strcmp(xml_name(xuser), "user-name") != 0)
+            continue;
+        if ((uname = xml_body(xuser)) == NULL)
+            continue;
+        if ((u2 = realloc(users, (nusers + 1) * sizeof(char *))) == NULL){
+            clixon_err(OE_UNIX, errno, "realloc");
+            goto done;
+        }
+        users = u2;
+        if ((users[nusers] = strdup(uname)) == NULL){
+            clixon_err(OE_UNIX, errno, "strdup");
+            goto done;
+        }
+        nusers++;
+    }
+ ok:
+    *usersp = users;
+    *nusersp = nusers;
+    users = NULL;
+    retval = 0;
+ done:
+    if (users){
+        for (i = 0; i < nusers; i++)
+            if (users[i])
+                free(users[i]);
+        free(users);
+    }
+    if (xnacm)
+        xml_free(xnacm);
+    return retval;
 }
 
 /*! NACM intial pre- access control enforcements
@@ -1928,10 +2296,10 @@ nacm_autocli_filter_build(clixon_handle           h,
     naf->naf_deny_default = (read_default && strcmp(read_default, "deny") == 0) ? 1 : 0;
 
     /* 1. Find user's groups */
-    if (xpath_vec(xnacm, nsc, "groups/group[user-name='%s']", &gvec, &glen, username) < 0)
+    if (nacm_groups_by_username(xnacm, username, &gvec, &glen) < 0)
         goto done;
     /* Augment with OS groups from transport layer */
-    if (nacm_external_groups_add(h, xnacm, nsc, username, &gvec, &glen) < 0)
+    if (nacm_external_groups_add(h, xnacm, username, &gvec, &glen) < 0)
         goto done;
 
     /* 2. Find all rule-lists */
@@ -1947,9 +2315,9 @@ nacm_autocli_filter_build(clixon_handle           h,
             if (gname == NULL)
                 continue;
             /* rule-list group may be '*' (all groups) or specific name */
-            if (xpath_first(rlist, nsc, ".[group='*']") != NULL)
+            if (nacm_rule_list_has_group(rlist, "*"))
                 break;
-            if (xpath_first(rlist, nsc, ".[group='%s']", gname) != NULL)
+            if (nacm_rule_list_has_group(rlist, gname))
                 break;
         }
         if (j == (int)glen)
