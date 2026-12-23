@@ -49,6 +49,7 @@
  * @see transaction_data_t  internal structure
  */
 uint64_t transaction_id(transaction_data td);
+uint32_t transaction_session_id(transaction_data td);
 void   *transaction_arg(transaction_data td);
 int     transaction_arg_set(transaction_data td, void *arg);
 cxobj  *transaction_src(transaction_data td);
@@ -64,6 +65,17 @@ size_t  transaction_clen(transaction_data td);
 int transaction_print(FILE *f, transaction_data th);
 int transaction_dbg(clixon_handle h, int dbglevel, transaction_data th, const char *msg);
 int transaction_log(clixon_handle h, transaction_data th, int level, const char *op);
+
+/* Transaction progress notification, see yang/clixon/clixon-lib notification
+ * transaction-progress. Emitted on the TRANSACTION stream to clients that have
+ * subscribed to that stream for the session that triggered the transaction.
+ * The message is silently dropped if the transaction has no client session
+ * (session id 0, eg startup or failsafe transactions).
+ * @see stream_notify
+ */
+int transaction_notify(clixon_handle h, transaction_data td,
+                       const char *severity, const char *fmt, ...)
+                       __attribute__ ((format (printf, 4, 5)));
 
 /* Pagination callbacks
  * @see pagination_data_t  internal structure
