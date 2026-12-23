@@ -19,6 +19,42 @@ GNU General Public License Version 3.
 
 Note especially, the contribution license agreement (CLA) is described in the CLA section of the Apache License, Version 2.0.
 
+## Pull requests
+
+Things to think about (some may not be applicable)
+
+* If there is an associated issue, link to it
+* Add a line in CHANGELOG.md
+* Extend or add a regression test.
+* Modify the clixon-docs (separate PR/repo)
+
+## Priority
+
+Contributions are welcome but reviews and merges are prioritized as follows:
+
+1. Vulnerabily reports (please see SECURITY.md)
+2. Critical bugs that cause crash, locking, non-compliance, especially in backend code
+3. Other bugs that cause regression failures, eg in client code
+4. Performance
+5. New features in core clixon (lib/backend): please motivate
+6. New features in example or cli support/common code, eg show commands: please motivate and consider plugin/downstream?
+
+Sponsoring is welcome to motivate increased priority
+
+## Testing
+
+For a new feature, write (or extend) [a clixon test](https://github.com/clicon/clixon/blob/master/test/README.md), including functionality and negative tests. Tests are then run automatically as regression on commit [by github actions](https://github.com/clicon/clixon/actions/).
+
+The tests use shell scripts, with some "expect" sh macros. Use a "new" command for each sub-test, since they delimit tests for usage in valgrind/mem tests.
+
+These tests are also the basis for more extensive CI tests run by the project which
+include:
+- [Memory tests](https://github.com/clicon/clixon/tree/master/test#memory-leak-test), using Valgrind. Running the .mem.sh for cli, backend,netconf and restconf is mandatory.
+- [Vagrant tests on other operating systems](https://github.com/clicon/clixon/tree/master/test/vagrant). Other OS:s include ubuntu, centos and freebsd
+- [Coverage tests](https://app.codecov.io/gh/clicon/clixon)
+- [Fuzzing](https://github.com/clicon/clixon/tree/master/fuzz) Fuzzing are run occasionally using AFL
+- [Static analysis] See below
+
 ## C style
 
 Clixon uses 4-char space indentation.
@@ -175,29 +211,6 @@ If you absolutely need a global variable, try to contain it as static within a
 single C-file, ie do not declare it extern and do not use it in other files.
 
 Also, always prepend a global variable with `_`, underscore.
-
-## Pull requests
-
-Things to think about (some may not be applicable)
-
-* If there is an associated issue, link to it
-* Add a line in CHANGELOG.md
-* Extend or add a regression test.
-* Modify the clixon-docs (separate PR/repo)
-
-## Testing
-
-For a new feature, write (or extend) [a clixon test](https://github.com/clicon/clixon/blob/master/test/README.md), including functionality and negative tests. Tests are then run automatically as regression on commit [by github actions](https://github.com/clicon/clixon/actions/).
-
-The tests use shell scripts, with some "expect" sh macros. Use a "new" command for each sub-test, since they delimit tests for usage in valgrind/mem tests.
-
-These tests are also the basis for more extensive CI tests run by the project which
-include:
-- [Memory tests](https://github.com/clicon/clixon/tree/master/test#memory-leak-test), using Valgrind. Running the .mem.sh for cli, backend,netconf and restconf is mandatory.
-- [Vagrant tests on other operating systems](https://github.com/clicon/clixon/tree/master/test/vagrant). Other OS:s include ubuntu, centos and freebsd
-- [Coverage tests](https://app.codecov.io/gh/clicon/clixon)
-- [Fuzzing](https://github.com/clicon/clixon/tree/master/fuzz) Fuzzing are run occasionally using AFL
-- [Static analysis] See below
 
 ## Static analysis
 
