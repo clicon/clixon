@@ -50,6 +50,7 @@
 #include <syslog.h>
 #include <sys/time.h>
 #include <sys/stat.h>
+#include <pwd.h>
 
 /* cligen */
 #include <cligen/cligen.h>
@@ -1578,7 +1579,8 @@ nacm_access_check(clixon_handle h,
 /*! Load the currently active NACM configuration tree, per CLICON_NACM_MODE
  *
  * Same tree resolution as the start of nacm_access_pre(), factored out so
- * read-only group/user lookups (nacm_user_groups(), nacm_group_users())
+ * read-only group/user lookups (nacm_user_groups(),
+ * nacm_user_groups_effective(), nacm_group_users())
  * don't need to run inside an NACM RPC/data enforcement pass.
  * If NACM is disabled or no NACM config exists, *xnacmp is set to NULL.
  * A datastore read or validation error is reported via clixon_err() and
@@ -1660,6 +1662,101 @@ nacm_config_get(clixon_handle h,
     return retval;
 }
 
+/*! Add NACM groups whose name matches an OS group of username
+ *
+ * Used by nacm_user_groups_effective(). If enable-external-groups is not
+ * true, gvec is left unchanged. If username is not an OS account, OS groups
+ * are skipped and the static membership already in gvec is kept.
+ * This is membership of a named OS user, not a live NACM session: peername,
+ * credentials mode and proxy checks from nacm_external_groups_add() are not
+ * applied.
+ * @param[in]     xnacm     NACM XML tree
+ * @param[in]     username  OS/NACM user name
+ * @param[in,out] gvecp     Group node vector; realloc'd if new groups added
+ * @param[in,out] glenp     Number of entries in *gvecp
+ * @retval        0         OK
+ * @retval       -1         Error
+ */
+static int
+nacm_user_os_groups_add(cxobj       *xnacm,
+                        const char  *username,
+                        cxobj     ***gvecp,
+                        size_t      *glenp)
+{
+    int            retval = -1;
+    char          *extgroups;
+    char           buf[1024];
+    struct passwd  pwbuf;
+    struct passwd *pwbufp = NULL;
+    char         **osgroups = NULL;
+    int            nosgroups = 0;
+    cxobj         *xgroup;
+    char          *gname;
+    cxobj        **gvec2 = NULL;
+    size_t         glen2;
+    int            i;
+    int            j;
+    int            found;
+
+    extgroups = xml_find_body(xnacm, "enable-external-groups");
+    if (extgroups == NULL || strcmp(extgroups, "true") != 0)
+        goto ok;
+    if (getpwnam_r(username, &pwbuf, buf, sizeof(buf), &pwbufp) != 0){
+        clixon_err(OE_UNIX, errno, "getpwnam_r(%s)", username);
+        goto done;
+    }
+    if (pwbufp == NULL)
+        goto ok; /* not an OS account: keep static groups only */
+    if (user2groups(username, &osgroups, &nosgroups) < 0)
+        goto done;
+    glen2 = *glenp;
+    gvec2 = *gvecp;
+    for (i = 0; i < nosgroups; i++){
+        if (osgroups[i] == NULL)
+            continue;
+        xgroup = nacm_group_by_name(xnacm, osgroups[i]);
+        if (xgroup == NULL)
+            continue;
+        found = 0;
+        for (j = 0; j < (int)glen2; j++){
+            if (gvec2[j] == xgroup){
+                found = 1;
+                break;
+            }
+        }
+        if (found)
+            continue;
+        gname = xml_find_body(xgroup, "name");
+        for (j = 0; j < (int)glen2; j++){
+            if (strcmp(xml_find_body(gvec2[j], "name")?:"", gname?:"") == 0){
+                found = 1;
+                break;
+            }
+        }
+        if (found)
+            continue;
+        clixon_debug(CLIXON_DBG_NACM, "effective group match: user %s in OS group %s",
+                     username, osgroups[i]);
+        if ((gvec2 = realloc(gvec2, (glen2 + 1) * sizeof(cxobj *))) == NULL){
+            clixon_err(OE_UNIX, errno, "realloc");
+            goto done;
+        }
+        gvec2[glen2++] = xgroup;
+        *gvecp = gvec2;
+        *glenp = glen2;
+    }
+ ok:
+    retval = 0;
+ done:
+    if (osgroups){
+        for (i = 0; i < nosgroups; i++)
+            if (osgroups[i])
+                free(osgroups[i]);
+        free(osgroups);
+    }
+    return retval;
+}
+
 /*! Get names of all NACM groups a user is statically assigned to
  *
  * Looks up static group membership ("groups/group[user-name=username]") in
@@ -1703,6 +1800,84 @@ nacm_user_groups(clixon_handle h,
     if (xnacm == NULL)
         goto ok; /* no NACM config: no groups */
     if (nacm_groups_by_username(xnacm, username, &gvec, &glen) < 0)
+        goto done;
+    for (i = 0; (size_t)i < glen; i++){
+        if ((gname = xml_find_body(gvec[i], "name")) == NULL)
+            continue;
+        if ((g2 = realloc(groups, (ngroups + 1) * sizeof(char *))) == NULL){
+            clixon_err(OE_UNIX, errno, "realloc");
+            goto done;
+        }
+        groups = g2;
+        if ((groups[ngroups] = strdup(gname)) == NULL){
+            clixon_err(OE_UNIX, errno, "strdup");
+            goto done;
+        }
+        ngroups++;
+    }
+ ok:
+    *groupsp = groups;
+    *ngroupsp = ngroups;
+    groups = NULL;
+    retval = 0;
+ done:
+    if (groups){
+        for (i = 0; i < ngroups; i++)
+            if (groups[i])
+                free(groups[i]);
+        free(groups);
+    }
+    if (gvec)
+        free(gvec);
+    if (xnacm)
+        xml_free(xnacm);
+    return retval;
+}
+
+/*! Get names of NACM groups a user belongs to, including external OS groups
+ *
+ * Like nacm_user_groups(), but if enable-external-groups is true, also adds
+ * NACM groups whose name matches an OS group of username. If username is
+ * not an OS account, only static membership is returned.
+ * This lookup uses the named OS user. It does not apply live-session
+ * peername, credentials or proxy checks used by NACM enforcement.
+ *
+ * @param[in]  h         Clixon handle
+ * @param[in]  username  NACM user name to look up
+ * @param[out] groupsp   Malloced array of malloced group name strings, or
+ *                        NULL if the user is in no group. Caller frees each
+ *                        entry and the array.
+ * @param[out] ngroupsp  Number of entries in *groupsp
+ * @retval     0         OK
+ * @retval    -1         Error
+ */
+int
+nacm_user_groups_effective(clixon_handle h,
+                           const char   *username,
+                           char       ***groupsp,
+                           int          *ngroupsp)
+{
+    int      retval = -1;
+    cxobj   *xnacm = NULL;
+    cxobj  **gvec = NULL;
+    size_t   glen = 0;
+    char   **groups = NULL;
+    char   **g2;
+    int      ngroups = 0;
+    char    *gname;
+    int      i;
+
+    if (username == NULL){
+        clixon_err(OE_XML, EINVAL, "username is NULL");
+        goto done;
+    }
+    if (nacm_config_get(h, &xnacm) < 0)
+        goto done;
+    if (xnacm == NULL)
+        goto ok; /* no NACM config: no groups */
+    if (nacm_groups_by_username(xnacm, username, &gvec, &glen) < 0)
+        goto done;
+    if (nacm_user_os_groups_add(xnacm, username, &gvec, &glen) < 0)
         goto done;
     for (i = 0; (size_t)i < glen; i++){
         if ((gname = xml_find_body(gvec[i], "name")) == NULL)

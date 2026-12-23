@@ -48,6 +48,7 @@ Expected: January 2027
 * New `commit-info` rpc in clixon-lib returning a digest of the running datastore
   * Intended for commit history and audit logging
   * Digest computed on demand on compact XML of running, without default values, including XML attributes
+* New `nacm_user_groups_effective()`: NACM groups of a user, including OS groups when `enable-external-groups` is true
 * List-pagination
   * Updated to 2026-10-09 versions: Primary draft: `draft-ietf-netconf-listdraft-ietf-netconf-list-pagination-15.txt`
   * `sort-by` (renamed from `sort`), `where`, and `offset` are now `if-feature`-gated by the draft
@@ -78,6 +79,7 @@ Expected: January 2027
 Developers may need to change their code
 
 * `stream_notify()` and `stream_notify_xml()` return -1 if a notification fails YANG binding
+* New `nacm_user_groups_effective()` lookup
 * Removed stream API functions:
   * `stream_publish()`, `stream_publish_init()` and `stream_publish_exit()`
 * Added `wherensc` parameter to `clicon_rpc_get_pageable_list()`
