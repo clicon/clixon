@@ -44,7 +44,7 @@ module clixon-autocli{
     revision 2026-10-01 {
         description
             "Added extension expand
-             Released in Clixon 8.0";
+             Released in Clixon 27.01";
     }
     revision 2025-12-01 {
         description

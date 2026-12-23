@@ -78,7 +78,7 @@ module clixon-lib {
             "Extended config-path-info rpc with db paramater
              Debug flags: timing and trunc
              Added commit-info rpc
-             Released in Clixon 8.0";
+             Released in Clixon 27.01";
     }
     revision 2026-06-01 {
         description

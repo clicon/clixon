@@ -1,6 +1,6 @@
 # Clixon Changelog
 
-* [8.0.0](#800) Expected: January 2027
+* [27.01.0](#27010) Expected: January 2027
 * [7.9.0](#790) 25 September 2026
 * [7.8.0](#780) 29 May 2026
 * [7.7.0](#770) 21 February 2026
@@ -19,12 +19,13 @@
 * [6.1.0](#610) 19 Feb 2023
 * [6.0.0](#600) 29 Nov 2022
 
-## 8.0.0
+## 27.01.0
 Expected: January 2027
 
 ### Features
 
-* Modified privcand capability announements:
+* [Changed versioning from SemVer (8.0.0) to CalVer (27.01.0)](https://github.com/clicon/clixon/issues/721)
+* Modified privcand capability announcements:
   * Privcand server accepts non-privcand clients but return error on RPC instead of immediate terminate
 * Improved leafref optimization by having a set of caches to avoid cache-thrashing of interleaved statements.
 * Extended NETTCONF (non-standard) depth support with multiple matches (eg XPath union)

@@ -67,7 +67,7 @@ module clixon-config {
                   CLICON_NETCONF_CREATOR_ATTR
                   CLICON_DATASTORE_CACHE
                   CLICON_STREAM_PUB
-             Released in Clixon 8.0";
+             Released in Clixon 27.01";
     }
     revision 2026-06-01 {
         description
@@ -1163,7 +1163,7 @@ module clixon-config {
                  If false, expansion will suggest b (destination ifref values)
                  While setting this value makes sense for adding new values, it makes less sense
                  for deleting.
-                 Obsoleted in 8.0,
+                 Obsoleted in 27.01,
                  Instead of 'false', use:
                  label 'leafref-no-refer' or @add:leafref-no-refer in @tree syntax";
             status obsolete;
