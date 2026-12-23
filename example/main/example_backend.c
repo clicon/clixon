@@ -395,6 +395,51 @@ empty_rpc(clixon_handle h,            /* Clixon handle */
     return 0;
 }
 
+/*! Test RPC: send a notification on the EXAMPLE stream
+ *
+ * Used by test_stream_yang.sh to inject valid and invalid events.
+ * The payload is taken from the anydata child so unknown XML can be sent.
+ */
+static int
+send_notification_rpc(clixon_handle h,
+                      cxobj        *xe,
+                      cbuf         *cbret,
+                      void         *arg,
+                      void         *regarg)
+{
+    int    retval = -1;
+    cxobj *x;
+    cxobj *xev;
+    cbuf  *cb = NULL;
+
+    if (stream_find(h, "EXAMPLE") == NULL){
+        clixon_err(OE_XML, 0, "No EXAMPLE stream");
+        goto done;
+    }
+    if ((x = xml_find_type(xe, NULL, "xml", CX_ELMNT)) == NULL){
+        clixon_err(OE_XML, 0, "Missing xml");
+        goto done;
+    }
+    if ((xev = xml_child_i_type(x, 0, CX_ELMNT)) == NULL){
+        clixon_err(OE_XML, 0, "Missing notification payload");
+        goto done;
+    }
+    if ((cb = cbuf_new()) == NULL){
+        clixon_err(OE_UNIX, errno, "cbuf_new");
+        goto done;
+    }
+    if (clixon_xml2cbuf(cb, xev, 0, 0, NULL, -1, 0) < 0)
+        goto done;
+    if (stream_notify(h, "EXAMPLE", "%s", cbuf_get(cb)) < 0)
+        goto done;
+    cprintf(cbret, "<rpc-reply xmlns=\"%s\"><ok/></rpc-reply>", NETCONF_BASE_NAMESPACE);
+    retval = 0;
+ done:
+    if (cb)
+        cbuf_free(cb);
+    return retval;
+}
+
 /*! More elaborate example RPC for testing
  *
  * The RPC returns the incoming parameters
@@ -1731,6 +1776,12 @@ clixon_plugin_init(clixon_handle h)
                               NULL,
                               "urn:example:clixon",
                               "empty"/* Xml tag when callback is made */
+                              ) < 0)
+        goto done;
+    if (rpc_callback_register(h, send_notification_rpc,
+                              NULL,
+                              "urn:example:clixon",
+                              "send-notification"
                               ) < 0)
         goto done;
     /* Same as example but with optional input/output */

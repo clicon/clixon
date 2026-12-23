@@ -77,6 +77,7 @@ Expected: January 2027
 
 Developers may need to change their code
 
+* `stream_notify()` and `stream_notify_xml()` return -1 if a notification fails YANG binding
 * Removed stream API functions:
   * `stream_publish()`, `stream_publish_init()` and `stream_publish_exit()`
 * Added `wherensc` parameter to `clicon_rpc_get_pageable_list()`
@@ -86,6 +87,7 @@ Developers may need to change their code
 
 ### Corrected Bugs
 
+* Fixed: [Event notifications are accepted without a matching YANG definition](https://github.com/clicon/clixon/issues/577)
 * Fixed: XPath /descendant:: could cause crash
 * Fixed: [An empty value passes leafref validation](https://github.com/clicon/clixon/issues/647)
 * Fixed: XPath absolute path changed the context node of sibling sub-expressions
