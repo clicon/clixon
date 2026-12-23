@@ -458,6 +458,220 @@ cli_dbxml(clixon_handle       h,
     return retval;
 }
 
+/*! Quote a value for a YANG key predicate or leaf-list insert value
+ *
+ * @param[out] cb   Buffer
+ * @param[in]  val  Unquoted value
+ * @retval     0    OK
+ * @retval    -1    Error
+ */
+static int
+cli_insert_quote(cbuf       *cb,
+                 const char *val)
+{
+    if (val == NULL){
+        clixon_err(OE_PLUGIN, EINVAL, "insert value is NULL");
+        return -1;
+    }
+    if (strchr(val, '\'') == NULL)
+        cprintf(cb, "'%s'", val);
+    else if (strchr(val, '"') == NULL)
+        cprintf(cb, "\"%s\"", val);
+    else{
+        clixon_err(OE_PLUGIN, 0, "Insert value contains both quote characters: %s", val);
+        return -1;
+    }
+    return 0;
+}
+
+/*! Insert or move an ordered-by user list or leaf-list entry
+ *
+ * Builds an edit-config merge with yang:insert and, for before/after,
+ * yang:key or yang:value according to RFC 7950.
+ *
+ * @param[in]  h     Clixon handle
+ * @param[in]  cvv   Vector of cli string and instantiated variables
+ * @param[in]  argv  Callback arguments:
+ *   <api_path_fmt>  Generated API PATH
+ *   [<mt-point>]    Optional mount-point
+ *   <where>         first, last, before or after
+ * @retval     0     OK
+ * @retval    -1     Error
+ */
+int
+cli_insert(clixon_handle h,
+           cvec         *cvv,
+           cvec         *argv)
+{
+    int              retval = -1;
+    char            *api_path_fmt;
+    char            *api_path_fmt01 = NULL;
+    char            *api_path = NULL;
+    char            *xpath = NULL;
+    char            *where = NULL;
+    char            *mtdomain = NULL;
+    char            *mtspec = NULL;
+    char            *val = NULL;
+    char            *keyname;
+    char            *prefix;
+    cbuf            *cb = NULL;
+    cbuf            *cbkey = NULL;
+    cxobj           *xbot = NULL;
+    cxobj           *xtop = NULL;
+    cg_var          *cv;
+    yang_stmt       *yspec0 = NULL;
+    yang_stmt       *ys = NULL;
+    yang_stmt       *yleaf;
+    cvec            *cvk = NULL;
+    cvec            *nsc = NULL;
+    int              argc = 0;
+    int              cvvi = 0;
+    int              i;
+    int              nkey;
+    int              ret;
+    enum insert_type ins;
+
+    if ((yspec0 = clicon_dbspec_yang(h)) == NULL){
+        clixon_err(OE_FATAL, 0, "No DB_SPEC");
+        goto done;
+    }
+    if (cvec_len(argv) < 2){
+        clixon_err(OE_PLUGIN, EINVAL, "cli_insert requires api-path and position");
+        goto done;
+    }
+    if (cvec_exclude_keys(cvv) < 0)
+        goto done;
+    api_path_fmt = cv_string_get(cvec_i(argv, argc++));
+    cv = cvec_i(argv, argc);
+    if (cv != NULL &&
+        mtpoint_decode(cv_string_get(cv), ":", &mtdomain, &mtspec) < 0)
+        goto done;
+    if (mtdomain){
+        argc++;
+        if (mtpoint_paths(h, yspec0, mtdomain, mtspec, api_path_fmt, &api_path_fmt01) < 0)
+            goto done;
+        if (api_path_fmt2api_path(api_path_fmt01, cvv, yspec0, &api_path, &cvvi) < 0)
+            goto done;
+    }
+    else{
+        if (api_path_fmt2api_path(api_path_fmt, cvv, yspec0, &api_path, &cvvi) < 0)
+            goto done;
+    }
+    if ((cv = cvec_i(argv, argc)) == NULL ||
+        (where = cv_string_get(cv)) == NULL){
+        clixon_err(OE_PLUGIN, EINVAL, "Missing insert position");
+        goto done;
+    }
+    if (xml_attr_insert2val(where, &ins) < 0)
+        goto done;
+    if ((ret = api_path2xpath(api_path, yspec0, &xpath, &nsc, NULL)) < 0)
+        goto done;
+    if (ret == 0 || xpath == NULL){
+        clixon_err(OE_PLUGIN, 0, "Invalid api-path: %s", api_path);
+        goto done;
+    }
+    if ((xtop = xml_new(NETCONF_INPUT_CONFIG, NULL, CX_ELMNT)) == NULL)
+        goto done;
+    if (clixon_rpc_api_path2xml(h, api_path, NULL, 0, xtop, NULL, NULL) < 0)
+        goto done;
+    if ((xbot = xpath_first(xtop, nsc, "%s", xpath)) == NULL){
+        clixon_err(OE_XML, 0, "No XML from XPath %s", xpath);
+        goto done;
+    }
+    if ((ret = xml_bind_yang(h, xtop, YB_MODULE, yspec0, 0, NULL)) < 0)
+        goto done;
+    if (ret == 0 ||
+        (ys = xml_spec(xbot)) == NULL ||
+        (yang_keyword_get(ys) != Y_LIST && yang_keyword_get(ys) != Y_LEAF_LIST) ||
+        !yang_is_ordered_by_user(ys)){
+        clixon_err(OE_PLUGIN, 0, "Insert requires an ordered-by user list or leaf-list");
+        goto done;
+    }
+    if (xml_add_attr(xbot, "operation", xml_operation2str(OP_MERGE), NETCONF_BASE_PREFIX, NULL) == NULL)
+        goto done;
+    if (xml_add_attr(xbot, "insert", where, "yang", YANG_XML_NAMESPACE) == NULL)
+        goto done;
+    if (ins == INS_BEFORE || ins == INS_AFTER){
+        if ((cbkey = cbuf_new()) == NULL){
+            clixon_err(OE_UNIX, errno, "cbuf_new");
+            goto done;
+        }
+        if (yang_keyword_get(ys) == Y_LEAF_LIST){
+            if (cvvi >= cvec_len(cvv) ||
+                (cv = cvec_i(cvv, cvvi)) == NULL ||
+                (val = cv2str_dup(cv)) == NULL){
+                clixon_err(OE_PLUGIN, 0, "Missing leaf-list value for insert %s", where);
+                goto done;
+            }
+            if (xml_add_attr(xbot, "value", val, "yang", YANG_XML_NAMESPACE) == NULL)
+                goto done;
+        }
+        else{
+            cvk = yang_cvec_get(ys);
+            nkey = cvec_len(cvk);
+            if (cvec_len(cvv) - cvvi < nkey){
+                clixon_err(OE_PLUGIN, 0, "Missing list keys for insert %s", where);
+                goto done;
+            }
+            for (i = 0; i < nkey; i++){
+                keyname = cv_string_get(cvec_i(cvk, i));
+                if ((yleaf = yang_find(ys, Y_LEAF, keyname)) == NULL){
+                    clixon_err(OE_YANG, 0, "Missing key leaf %s", keyname);
+                    goto done;
+                }
+                if ((cv = cvec_i(cvv, cvvi + i)) == NULL ||
+                    (val = cv2str_dup(cv)) == NULL){
+                    clixon_err(OE_UNIX, errno, "cv2str_dup");
+                    goto done;
+                }
+                prefix = yang_find_myprefix(yleaf);
+                cprintf(cbkey, "[");
+                if (prefix)
+                    cprintf(cbkey, "%s:", prefix);
+                cprintf(cbkey, "%s=", keyname);
+                if (cli_insert_quote(cbkey, val) < 0)
+                    goto done;
+                cprintf(cbkey, "]");
+                free(val);
+                val = NULL;
+            }
+            if (xml_add_attr(xbot, "key", cbuf_get(cbkey), "yang", YANG_XML_NAMESPACE) == NULL)
+                goto done;
+        }
+    }
+    if ((cb = cbuf_new()) == NULL){
+        clixon_err(OE_XML, errno, "cbuf_new");
+        goto done;
+    }
+    if (clixon_xml2cbuf(cb, xtop, 0, 0, NULL, -1, 0) < 0)
+        goto done;
+    if (clicon_rpc_edit_config(h, "candidate", OP_NONE, cbuf_get(cb)) < 0)
+        goto done;
+    retval = 0;
+ done:
+    if (mtdomain)
+        free(mtdomain);
+    if (mtspec)
+        free(mtspec);
+    if (api_path_fmt01)
+        free(api_path_fmt01);
+    if (api_path)
+        free(api_path);
+    if (xpath)
+        free(xpath);
+    if (nsc)
+        cvec_free(nsc);
+    if (val)
+        free(val);
+    if (cbkey)
+        cbuf_free(cbkey);
+    if (cb)
+        cbuf_free(cb);
+    if (xtop)
+        xml_free(xtop);
+    return retval;
+}
+
 /*! Set datastore xml entry
  *
  * @param[in]  h    Clixon handle

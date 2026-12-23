@@ -502,6 +502,32 @@ cli_auto_del(clixon_handle h,
     return retval;
 }
 
+/*! Insert or move a user-ordered list or leaf-list entry
+ *
+ * @param[in]  h    Clixon handle
+ * @param[in]  cvv  Vector of cli string and instantiated variables
+ * @param[in]  argv Vector. First element xml key format string
+ * @retval     0    OK
+ * @retval    -1    Error
+ */
+int
+cli_auto_insert(clixon_handle h,
+                cvec         *cvv,
+                cvec         *argv)
+{
+    int   retval = -1;
+    cvec *cvv2 = NULL;
+
+    cvv2 = cvec_append(clicon_data_cvec_get(h, "cli-edit-cvv"), cvv);
+    if (cli_insert(h, cvv2, argv) < 0)
+        goto done;
+    retval = 0;
+ done:
+    if (cvv2)
+        cvec_free(cvv2);
+    return retval;
+}
+
 struct findpt_arg{
     char   *fa_str; /* search string */
     cg_obj *fa_co;  /* result */
@@ -725,6 +751,20 @@ autocli_trees_default(clixon_handle h)
         cprintf(cb, ", @remove:ac-leaf");
     cprintf(cb, ";");
     if (clispec_parse_str(cli_cligen(h), cbuf_get(cb), "datamodelmode", NULL, pt, NULL) < 0)
+        goto done;
+    if (cligen_ph_parsetree_set(ph, pt) < 0)
+        goto done;
+
+    /* Create tree: @datamodelinsert for ordered-by user insert */
+    if ((ph = cligen_ph_add(cli_cligen(h), "datamodelinsert")) == NULL)
+        goto done;
+    if ((pt = pt_new()) == NULL){
+        clixon_err(OE_UNIX, errno, "pt_new");
+        goto done;
+    }
+    if (clispec_parse_str(cli_cligen(h),
+                         "@baseinsert;",
+                         "datamodelinsert", NULL, pt, NULL) < 0)
         goto done;
     if (cligen_ph_parsetree_set(ph, pt) < 0)
         goto done;
@@ -1021,6 +1061,12 @@ autocli_start(clixon_handle h)
             }
         }
         break;
+    }
+    /* Insert tree is generated locally from YANG even if basemodel is cached */
+    if (yspec != NULL &&
+        cligen_ph_find(cli_cligen(h), "baseinsert") == NULL){
+        if (yang2cli_insert_yspec(h, yspec, "baseinsert") < 0)
+            goto done;
     }
     /* Create pre-5.5 tree-refs for backward compatibility */
     if (autocli_trees_default(h) < 0)

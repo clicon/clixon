@@ -430,6 +430,87 @@ yang2cli_yspec(clixon_handle h,
     return retval;
 }
 
+/*! Generate insert clispec for user-ordered lists and leaf-lists
+ *
+ * @param[in]  h         Clixon handle
+ * @param[in]  yspec     Top-level Yang statement of type Y_SPEC
+ * @param[in]  treename  Name of tree
+ * @retval     0         OK
+ * @retval    -1         Error
+ * @see yang2cli_yspec
+ */
+int
+yang2cli_insert_yspec(clixon_handle h,
+                      yang_stmt    *yspec,
+                      const char   *treename)
+{
+    int         retval = -1;
+    parse_tree *pt0 = NULL;
+    parse_tree *pt = NULL;
+    yang_stmt  *ymod;
+    int         enable;
+    cbuf       *cb = NULL;
+    int         inext;
+    char       *argument;
+
+    if ((pt0 = pt_new()) == NULL){
+        clixon_err(OE_UNIX, errno, "pt_new");
+        goto done;
+    }
+    if ((cb = cbuf_new()) == NULL){
+        clixon_err(OE_XML, errno, "cbuf_new");
+        goto done;
+    }
+    if (yang_parent_get(yspec) == NULL){
+        clixon_err(OE_YANG, 0, "No domain");
+        goto done;
+    }
+    inext = 0;
+    while ((ymod = yn_iter(yspec, &inext)) != NULL){
+        argument = yang_argument_get(ymod);
+        if (autocli_module(h, argument, &enable) < 0)
+            goto done;
+        if (!enable)
+            continue;
+        cbuf_reset(cb);
+        if (yang2cli_insert(h, ymod, 0, cb) < 0)
+            goto done;
+        if (cbuf_len(cb) == 0)
+            continue;
+        if (yang2cli_client(h, cbuf_get(cb), yang_filename_get(ymod),
+                            yang_key2str(yang_keyword_get(ymod)), argument, &pt) < 0)
+            goto done;
+        if (clicon_data_int_get(h, "autocli-print-debug") == 1){
+            clixon_log(h, LOG_NOTICE, "%s: Top-level insert cli-spec %s:\n%s",
+                       __func__, treename, cbuf_get(cb));
+        }
+        else
+            clixon_debug(CLIXON_DBG_CLI | CLIXON_DBG_DETAIL, "Top-level insert cli-spec %s:\n%s",
+                         treename, cbuf_get(cb));
+        if (cligen_parsetree_merge(pt0, NULL, pt) < 0){
+            clixon_err(OE_YANG, errno, "cligen_parsetree_merge");
+            goto done;
+        }
+        pt_free(pt, 1);
+        pt = NULL;
+    }
+    if (cligen_expand_str2fn(pt0, (expand_str2fn_t*)clixon_str2fn, NULL) < 0)
+        goto done;
+    clixon_debug(CLIXON_DBG_CLI, "Add autocli parse-tree: %s", treename);
+    if (ph_add_set(cli_cligen(h), treename, pt0) < 0)
+        goto done;
+    pt0 = NULL;
+    retval = 0;
+ done:
+    if (pt)
+        pt_free(pt, 1);
+    if (pt0)
+        pt_free(pt0, 1);
+    if (cb)
+        cbuf_free(cb);
+    return retval;
+}
+
 /*! Generate clispec for all modules given a yang modules-spec in XML
  *
  * @param[in]  h         Clixon handle

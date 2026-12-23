@@ -24,6 +24,8 @@ Expected: January 2027
 
 ### Features
 
+* CLI support for insert before/after/first/last on ordered-by user lists and leaf-lists
+  * See https://github.com/clicon/clixon/issues/311
 * Modified privcand capability announements:
   * Privcand server accepts non-privcand clients but return error on RPC instead of immediate terminate
 * Improved leafref optimization by having a set of caches to avoid cache-thrashing of interleaved statements.

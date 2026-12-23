@@ -71,5 +71,6 @@ int yang2cli_treeref_decode(const char *str, const char *delim, char **domain, c
                             char **revision, char **keyword, char **argument);
 int yang2cli_grouping(clixon_handle h, yang_stmt *ys, yang_stmt *ymod, const char *domain, const char *treename, cbuf *cb);
 int yang2cli_stmt(clixon_handle h, yang_stmt *ys, int level, cbuf *cb);
+int yang2cli_insert(clixon_handle h, yang_stmt *ys, int level, cbuf *cb);
 
 #endif  /* _CLIXON_AUTOCLI_GENERATE_H_ */
