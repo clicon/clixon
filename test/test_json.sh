@@ -111,6 +111,9 @@ expecteofx "$clixon_util_json -y $fyang" 0 "$JSON" '<g1 xmlns="urn:example:clixo
 new "json identity back to json"
 expecteofx "$clixon_util_json -jy $fyang" 0 "$JSON" '{"json:g1":"blues"}'
 
+new "json unknown element with XML special chars, encoded in error-info"
+expectpart "$(echo '{"json:c":{"x</bad-element><injected/><bad-element>":1}}' | $clixon_util_json -y $fyang 2>&1)" 255 "<bad-element>x&lt;/bad-element&gt;&lt;injected/&gt;&lt;bad-element&gt;</bad-element>" --not-- "<injected/>"
+
 new "xml identity with explicit ns to json"
 expecteofx "$clixon_util_xml -ovjy $fyang" 0 '<g1 xmlns="urn:example:clixon" xmlns:ex="urn:example:clixon">ex:blues</g1>' '{"json:g1":"blues"}'
 

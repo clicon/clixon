@@ -1115,7 +1115,6 @@ api_path2xml_vec(char            **vec,
     char      *xpath = NULL;
     cvec      *nsc = NULL;
     int        ymtpoint; /* y is mountpoint */
-    char      *nameenc = NULL;
     int        ret;
 
     if ((nodeid = vec[0]) == NULL || strlen(nodeid)==0){
@@ -1171,10 +1170,8 @@ api_path2xml_vec(char            **vec,
         yang_find_schemanode(y0, name):
         yang_find_datanode(y0, name); // <--
     if (y == NULL){
-        if (xml_chardata_encode(&nameenc, 0, "%s", name) < 0)
-            goto done;
         if (xerr &&
-            netconf_unknown_element_xml(xerr, "application", nameenc, "Unknown element") < 0)
+            netconf_unknown_element_xml(xerr, "application", name, "Unknown element") < 0)
             goto done;
         goto fail;
     }
@@ -1337,8 +1334,6 @@ api_path2xml_vec(char            **vec,
         free(valvec);
     if (val)
         free(val);
-    if (nameenc)
-        free(nameenc);
     return retval;
  fail:
     retval = 0; /* invalid api-path or XML */

@@ -400,6 +400,7 @@ netconf_missing_attribute_xml(cxobj     **xret,
     int    retval = -1;
     cxobj *xerr = NULL;
     char  *encstr = NULL;
+    char  *encattr = NULL;
 
     if (xret == NULL){
         clixon_err(OE_NETCONF, EINVAL, "xret is NULL");
@@ -415,10 +416,12 @@ netconf_missing_attribute_xml(cxobj     **xret,
         goto done;
     if ((xerr = xml_new("rpc-error", *xret, CX_ELMNT)) == NULL)
         goto done;
+    if (xml_chardata_encode(&encattr, 0, "%s", attr ? attr : "") < 0)
+        goto done;
     if (clixon_xml_parse_va(YB_NONE, NULL, &xerr, NULL, "<error-type>%s</error-type>"
                             "<error-tag>missing-attribute</error-tag>"
                             "<error-info><bad-attribute>%s</bad-attribute></error-info>"
-                            "<error-severity>error</error-severity>", type, attr) < 0)
+                            "<error-severity>error</error-severity>", type, encattr) < 0)
         goto done;
     if (message){
         if (xml_chardata_encode(&encstr, 0, "%s", message) < 0)
@@ -431,6 +434,8 @@ netconf_missing_attribute_xml(cxobj     **xret,
  done:
     if (encstr)
         free(encstr);
+    if (encattr)
+        free(encattr);
     return retval;
 }
 
@@ -515,6 +520,7 @@ netconf_bad_attribute_xml(cxobj     **xret,
     int    retval = -1;
     cxobj *xerr = NULL;
     char  *encstr = NULL;
+    char  *encinfo = NULL;
 
     if (xret == NULL){
         clixon_err(OE_NETCONF, EINVAL, "xret is NULL");
@@ -530,10 +536,13 @@ netconf_bad_attribute_xml(cxobj     **xret,
         goto done;
     if ((xerr = xml_new("rpc-error", *xret, CX_ELMNT)) == NULL)
         goto done;
+    /* info may come from client, encode before parsing */
+    if (xml_chardata_encode(&encinfo, 0, "%s", info ? info : "") < 0)
+        goto done;
     if (clixon_xml_parse_va(YB_NONE, NULL, &xerr, NULL, "<error-type>%s</error-type>"
                             "<error-tag>bad-attribute</error-tag>"
                             "<error-info><bad-attribute>%s</bad-attribute></error-info>"
-                            "<error-severity>error</error-severity>", type, info) < 0)
+                            "<error-severity>error</error-severity>", type, encinfo) < 0)
         goto done;
     if (message){
         if (xml_chardata_encode(&encstr, 0, "%s", message) < 0)
@@ -546,6 +555,8 @@ netconf_bad_attribute_xml(cxobj     **xret,
  done:
     if (encstr)
         free(encstr);
+    if (encinfo)
+        free(encinfo);
     return retval;
 }
 
@@ -658,7 +669,7 @@ netconf_common_rpc_err(cbuf       *cb,
  * @param[in]  tag     Error tag
  * @param[in]  severity Message severity
  * @param[in]  infotag Tag for the info, may be NULL if not tag required
- * @param[in]  info    info, may be NULL if no info
+ * @param[in]  info    info, may be NULL if no info.
  * @param[in]  message Error message (will be XML encoded), may be NULL
  * @retval     0       OK
  * @retval    -1       Error
@@ -676,6 +687,7 @@ netconf_common_rpc_err_xml(cxobj     **xret,
     int    retval =-1;
     cxobj *xerr;
     char  *encstr = NULL;
+    char  *encinfo = NULL;
 
     if (xret == NULL){
         clixon_err(OE_NETCONF, EINVAL, "xret is NULL");
@@ -694,12 +706,14 @@ netconf_common_rpc_err_xml(cxobj     **xret,
     if ((xerr = xml_new("rpc-error", *xret, CX_ELMNT)) == NULL)
         goto done;
     if (infotag) {
+        if (xml_chardata_encode(&encinfo, 0, "%s", info ? info : "") < 0)
+            goto done;
         if (clixon_xml_parse_va(YB_NONE, NULL, &xerr, NULL,
                                 "<error-type>%s</error-type>"
                                 "<error-tag>%s</error-tag>"
                                 "<error-info><%s>%s</%s></error-info>"
                                 "<error-severity>%s</error-severity>",
-                                type, tag, infotag, info, infotag,
+                                type, tag, infotag, encinfo, infotag,
                                 severity) < 0)
             goto done;
     }
@@ -731,6 +745,8 @@ netconf_common_rpc_err_xml(cxobj     **xret,
  done:
     if (encstr)
         free(encstr);
+    if (encinfo)
+        free(encinfo);
     return retval;
 }
 
