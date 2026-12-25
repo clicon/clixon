@@ -421,6 +421,18 @@ expectpart "$($clixon_util_xpath -D $DBG -f $xml2 -p "string-length(\"12345\")")
 new "xpath string-length path"
 expectpart "$($clixon_util_xpath -D $DBG -f $xml2 -p "string-length(aaa/name)")" 0 "number:3"
 
+new "xpath string-length utf8"
+expectpart "$($clixon_util_xpath -D $DBG -f $xml2 -p "string-length(\"я\")")" 0 "number:1"
+
+new "xpath substring utf8"
+expectpart "$($clixon_util_xpath -D $DBG -f $xml2 -p "substring(\"яблоко\",1,3)")" 0 "string:ябл" --not-- "яблок"
+
+new "xpath starts-with utf8"
+expectpart "$($clixon_util_xpath -D $DBG -f $xml2 -p "starts-with('яблоко','яб')")" 0 "bool:true"
+
+new "xpath contains utf8"
+expectpart "$($clixon_util_xpath -D $DBG -f $xml2 -p "contains('яблоко','блок')")" 0 "bool:true"
+
 # mod: XPath 1.0 3.5, remainder from a truncating division
 new "xpath 5 mod 2"
 expectpart "$($clixon_util_xpath -D $DBG -f $xml2 -p "5 mod 2")" 0 "number:1.0"
@@ -446,6 +458,9 @@ expectpart "$($clixon_util_xpath -D $DBG -f $xml2 -p "translate(\"bar\", \"abc\"
 
 new "xpath translate remove"
 expectpart "$($clixon_util_xpath -D $DBG -f $xml2 -p "translate(\"--aaa--\", \"abc-\",\"DEF\")")" 0 "string:DDD$"
+
+new "xpath translate utf8"
+expectpart "$($clixon_util_xpath -D $DBG -f $xml2 -p "translate(\"яблоко\", \"яб\",\"ЯБ\")")" 0 "string:ЯБлоко$"
 
 new "xpath translate none"
 expectpart "$($clixon_util_xpath -D $DBG -f $xml2 -p "translate(\"bar\", \"cde-\",\"fgh\")")" 0 "string:bar$"

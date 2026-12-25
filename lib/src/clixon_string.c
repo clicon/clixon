@@ -1232,6 +1232,89 @@ clicon_strcmp(const char *s1,
     return strcmp(s1, s2);
 }
 
+/*! Return byte length of the first UTF-8 character in str
+ *
+ * A well-formed sequence is 1-4 bytes. An invalid or truncated sequence
+ * counts as one byte so callers can advance without reading past NUL.
+ * @param[in]  str  UTF-8 string, must not be NULL
+ * @retval     n    Byte length of the first character, 0 if str is empty
+ */
+size_t
+clixon_utf8_seqlen(const char *str)
+{
+    const unsigned char *s = (const unsigned char *)str;
+    unsigned char        c;
+
+    if (s[0] == '\0')
+        return 0;
+    c = s[0];
+    if (c < 0x80)
+        return 1;
+    if ((c & 0xe0) == 0xc0){
+        if ((s[1] & 0xc0) == 0x80)
+            return 2;
+        return 1;
+    }
+    if ((c & 0xf0) == 0xe0){
+        if ((s[1] & 0xc0) == 0x80 && (s[2] & 0xc0) == 0x80)
+            return 3;
+        return 1;
+    }
+    if ((c & 0xf8) == 0xf0){
+        if ((s[1] & 0xc0) == 0x80 && (s[2] & 0xc0) == 0x80 && (s[3] & 0xc0) == 0x80)
+            return 4;
+        return 1;
+    }
+    return 1;
+}
+
+/*! Return number of UTF-8 characters in str
+ *
+ * YANG string length and XPath string-length() count Unicode characters,
+ * not UTF-8 bytes. ASCII characters are one byte, so the result matches
+ * strlen() for ASCII.
+ * @param[in]  str  UTF-8 string, or NULL
+ * @retval     n    Number of characters
+ * @see RFC 7950 Section 9.4.4
+ */
+size_t
+clixon_utf8_strlen(const char *str)
+{
+    size_t n = 0;
+    size_t len;
+
+    if (str == NULL)
+        return 0;
+    while (*str != '\0'){
+        len = clixon_utf8_seqlen(str);
+        str += len;
+        n++;
+    }
+    return n;
+}
+
+/*! Return byte offset of UTF-8 character index idx
+ *
+ * @param[in]  str  UTF-8 string, must not be NULL
+ * @param[in]  idx  Character index, 0 is the first character
+ * @retval     n    Byte offset of that character, or strlen(str) if idx is past the end
+ */
+size_t
+clixon_utf8_offset(const char *str,
+                   size_t      idx)
+{
+    size_t off = 0;
+    size_t n = 0;
+    size_t len;
+
+    while (str[off] != '\0' && n < idx){
+        len = clixon_utf8_seqlen(str + off);
+        off += len;
+        n++;
+    }
+    return off;
+}
+
 /*! Translate from unicode in hex form to utf-8
  *
  * @param[in]  uc16     Unicode as 2-byte hex int

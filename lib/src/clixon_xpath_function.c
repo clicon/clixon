@@ -1165,13 +1165,17 @@ xp_function_substring(xp_ctx            *xc,
     xp_ctx            *xr2 = NULL;
     xp_ctx            *xr = NULL;
     char              *s0 = NULL;
-    char              *s0p;
     double             d1;
     double             d2;
     int32_t            i1;
     int32_t            i10;
     int32_t            i2;
     int32_t            it;
+    size_t             nchars;
+    size_t             startb;
+    size_t             endb;
+    size_t             slicelen;
+    char              *slice = NULL;
 
     if (xs == NULL || xs->xs_c0 == NULL || xs->xs_c1 == NULL){
         clixon_err(OE_XML, EINVAL, "contains expects but did not get two arguments");
@@ -1206,10 +1210,12 @@ xp_function_substring(xp_ctx            *xc,
     }
     memset(xr, 0, sizeof(*xr));
     xr->xc_type = XT_STRING;
-    if (i1 < strlen(s0))
-        s0p = &s0[i1];
+    nchars = clixon_utf8_strlen(s0);
+    if (i1 < (int32_t)nchars)
+        startb = clixon_utf8_offset(s0, i1);
     else
-        s0p = "";
+        startb = strlen(s0);
+    endb = strlen(s0);
     if (a2) {
         if (xp_eval(xc, a2, nsc, localonly, &xr2) < 0)
             goto done;
@@ -1218,17 +1224,22 @@ xp_function_substring(xp_ctx            *xc,
         if ((i2 = round(d2)) < 0)
             i2 = 0;
         it = i10+i2;
-        if (it < (int)strlen(s0)){
-            if (it < 0)
-                *s0p = '\0';
-            else
-                *(s0+i10+i2) = '\0';
-        }
+        if (it < 0)
+            endb = startb;
+        else if (it < (int32_t)nchars)
+            endb = clixon_utf8_offset(s0, it);
+        if (endb < startb)
+            endb = startb;
     }
-    if ((xr->xc_string = strdup(s0p)) == NULL){
-        clixon_err(OE_UNIX, errno, "strdup");
+    slicelen = endb - startb;
+    if ((slice = malloc(slicelen + 1)) == NULL){
+        clixon_err(OE_UNIX, errno, "malloc");
         goto done;
     }
+    memcpy(slice, s0 + startb, slicelen);
+    slice[slicelen] = '\0';
+    xr->xc_string = slice;
+    slice = NULL;
     *xrp = xr;
     xr = NULL;
     retval = 0;
@@ -1243,6 +1254,8 @@ xp_function_substring(xp_ctx            *xc,
         ctx_free(xr);
     if (s0)
         free(s0);
+    if (slice)
+        free(slice);
     return retval;
 }
 
@@ -1289,7 +1302,7 @@ xp_function_string_length(xp_ctx            *xc,
     }
     memset(xr, 0, sizeof(*xr));
     xr->xc_type = XT_NUMBER;
-    xr->xc_number = strlen(s0);
+    xr->xc_number = clixon_utf8_strlen(s0);
     *xrp = xr;
     xr = NULL;
     retval = 0;
@@ -1333,10 +1346,15 @@ xp_function_translate(xp_ctx            *xc,
     char              *s1 = NULL;
     char              *s2 = NULL;
     cbuf              *cb = NULL;
-    char              *p1;
-    char               ch;
-    int                i;
-    int                j;
+    const char        *p0;
+    const char        *p1;
+    const char        *p2;
+    size_t             l0;
+    size_t             l1;
+    size_t             l2;
+    size_t             i1;
+    size_t             i2;
+    int                found;
 
     if (xs == NULL || xs->xs_c0 == NULL || xs->xs_c1 == NULL){
         clixon_err(OE_XML, EINVAL, "contains expects but did not get two arguments");
@@ -1385,15 +1403,41 @@ xp_function_translate(xp_ctx            *xc,
         clixon_err(OE_UNIX, errno, "cbuf_new");
         goto done;
     }
-    for (i=0; i<strlen(s0); i++){
-        ch = s0[i];
-        if ((p1 = strchr(s1, s0[i])) != NULL){
-            j = p1 - s1;
-            if (j < strlen(s2))
-                cprintf(cb, "%c", s2[j]);
+    p0 = s0;
+    while (*p0 != '\0'){
+        l0 = clixon_utf8_seqlen(p0);
+        found = 0;
+        p1 = s1;
+        i1 = 0;
+        while (*p1 != '\0'){
+            l1 = clixon_utf8_seqlen(p1);
+            if (l1 == l0 && memcmp(p1, p0, l0) == 0){
+                found = 1;
+                break;
+            }
+            p1 += l1;
+            i1++;
         }
-        else
-            cprintf(cb, "%c", ch);
+        if (found){
+            p2 = s2;
+            i2 = 0;
+            while (*p2 != '\0' && i2 < i1){
+                p2 += clixon_utf8_seqlen(p2);
+                i2++;
+            }
+            if (*p2 != '\0' && i2 == i1){
+                l2 = clixon_utf8_seqlen(p2);
+                if (cbuf_append_buf(cb, (void*)p2, l2) < 0){
+                    clixon_err(OE_UNIX, errno, "cbuf_append_buf");
+                    goto done;
+                }
+            }
+        }
+        else if (cbuf_append_buf(cb, (void*)p0, l0) < 0){
+            clixon_err(OE_UNIX, errno, "cbuf_append_buf");
+            goto done;
+        }
+        p0 += l0;
     }
     if ((xr->xc_string = strdup(cbuf_get(cb))) == NULL){
         clixon_err(OE_UNIX, errno, "strdup");
