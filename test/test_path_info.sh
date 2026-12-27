@@ -127,13 +127,25 @@ new "netconf show info xpath + nsc"
 expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><xpath>/qx:table/qx:parameter[qx:name='a']/w:extra</xpath><namespace-context><namespace><prefix>qx</prefix><ns>urn:example:clixon</ns></namespace><namespace><prefix>w</prefix><ns>urn:example:extra</ns></namespace></namespace-context></config-path-info></rpc>" "$RET"
 
 new "netconf show info xpath unknown prefix, no nsc, expect error"
-expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><xpath>/ccl:table</xpath></config-path-info></rpc>" "<error-message>No namespace found for prefix: ccl</error-message>"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><xpath>/ccl:table</xpath></config-path-info></rpc>" "" "<rpc-reply $DEFAULTNS><rpc-error><error-type>application</error-type><error-tag>invalid-value</error-tag><error-severity>error</error-severity><error-message>No namespace found for prefix: ccl</error-message></rpc-error></rpc-reply>"
 
 new "netconf show info xpath unknown prefix + nsc, expect error"
-expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><xpath>/ccl:table</xpath><namespace-context><namespace><prefix>qx</prefix><ns>urn:example:clixon</ns></namespace></namespace-context></config-path-info></rpc>" "<error-message>No namespace found for prefix: ccl</error-message>"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><xpath>/ccl:table</xpath><namespace-context><namespace><prefix>qx</prefix><ns>urn:example:clixon</ns></namespace></namespace-context></config-path-info></rpc>" "" "<rpc-reply $DEFAULTNS><rpc-error><error-type>application</error-type><error-tag>invalid-value</error-tag><error-severity>error</error-severity><error-message>No namespace found for prefix: ccl</error-message></rpc-error></rpc-reply>"
 
 new "netconf show info xpath no prefix, expect error"
-expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><xpath>/nonexistent</xpath></config-path-info></rpc>" "<error-message>No namespace found for node: nonexistent</error-message>"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><xpath>/nonexistent</xpath></config-path-info></rpc>" "" "<rpc-reply $DEFAULTNS><rpc-error><error-type>application</error-type><error-tag>invalid-value</error-tag><error-severity>error</error-severity><error-message>No namespace found for node: nonexistent</error-message></rpc-error></rpc-reply>"
+
+new "netconf show info api-path unknown element, expect error in rpc-reply"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><api-path>/example:table/nonexistent</api-path></config-path-info></rpc>" "" "<rpc-reply $DEFAULTNS><rpc-error><error-type>application</error-type><error-tag>unknown-element</error-tag><error-info><bad-element>nonexistent</bad-element></error-info><error-severity>error</error-severity><error-message>Unknown element</error-message></rpc-error></rpc-reply>"
+
+new "netconf show info xpath invalid syntax, expect error in rpc-reply"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><config-path-info $LIBNS><xpath>/ex:table/ex:parameter[ex:name='a</xpath></config-path-info></rpc>" "" "<rpc-reply $DEFAULTNS><rpc-error><error-type>application</error-type><error-tag>operation-failed</error-tag><error-severity>error</error-severity><error-message>xpath parser on line 1: syntax error at or before: ''</error-message></rpc-error></rpc-reply>"
+
+new "netconf translate-format ok"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><translate-format $LIBNS><format>json</format><xml><table xmlns=\"urn:example:clixon\"><parameter><name>a</name></parameter></table></xml></translate-format></rpc>" "<data xmlns=\"http://clicon.org/lib\">"
+
+new "netconf translate-format unknown element, expect error in rpc-reply"
+expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><translate-format $LIBNS><format>text</format><xml><table xmlns=\"urn:example:clixon\"><nonexistent/></table></xml></translate-format></rpc>" "^<rpc-reply $DEFAULTNS><rpc-error><error-type>application</error-type><error-tag>unknown-element</error-tag><error-info><bad-element>nonexistent</bad-element></error-info>"
 
 if [ $BE -ne 0 ]; then
     new "Kill backend"
