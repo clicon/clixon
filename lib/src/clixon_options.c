@@ -1,7 +1,7 @@
 /*
  *
   ***** BEGIN LICENSE BLOCK *****
- 
+
   Copyright (C) 2009-2016 Olof Hagsand and Benny Holmgren
   Copyright (C) 2017-2019 Olof Hagsand
   Copyright (C) 2020-2023 Olof Hagsand and Rubicon Communications, LLC(Netgate)
@@ -26,7 +26,7 @@
   of those above. If you wish to allow use of your version of this file only
   under the terms of the GPL, and not to allow others to
   use your version of this file under the terms of Apache License version 2, indicate
-  your decision by deleting the provisions above and replace them with the 
+  your decision by deleting the provisions above and replace them with the
   notice and other provisions required by the GPL. If you do not delete
   the provisions above, a recipient may use your version of this file under
   the terms of any one of the Apache License version 2 or the GPL.
@@ -90,7 +90,7 @@
 #include "clixon_xml_default.h"
 #include "banned.h"
 
-/* Mapping between Clicon startup modes string <--> constants, 
+/*! Mapping between Clicon startup modes string <--> constants,
    see clixon-config.yang type startup_mode */
 static const map_str2int startup_mode_map[] = {
     {"none",            SM_NONE},
@@ -101,7 +101,7 @@ static const map_str2int startup_mode_map[] = {
     {NULL,              -1}
 };
 
-/* Mapping between Clicon privileges modes string <--> constants, 
+/*! Mapping between Clicon privileges modes string <--> constants,
  * see clixon-config.yang type priv_mode */
 static const map_str2int priv_mode_map[] = {
     {"none",      PM_NONE},
@@ -110,7 +110,7 @@ static const map_str2int priv_mode_map[] = {
     {NULL,        -1}
 };
 
-/* Mapping between Clicon nacm user credential string <--> constants, 
+/*! Mapping between Clicon nacm user credential string <--> constants,
  * see clixon-config.yang type nacm_cred_mode */
 static const map_str2int nacm_credentials_map[] = {
     {"none",      NC_NONE},
@@ -119,7 +119,7 @@ static const map_str2int nacm_credentials_map[] = {
     {NULL,        -1}
 };
 
-/* Mapping between regular expression type string <--> constants, 
+/* Mapping between regular expression type string <--> constants,
  * see clixon-config.yang type regexp_mode */
 static const map_str2int yang_regexp_map[] = {
     {"posix",               REGEXP_POSIX},
@@ -309,7 +309,7 @@ clicon_option_dump1(clixon_handle h,
 /*! Open and parse single config file
  *
  * @param[in]  h        Clixon handle
- * @param[in]  filename 
+ * @param[in]  filename
  * @param[in]  yspec
  * @param[out] xconfig  Pointer to xml config tree. Should be freed by caller
  * @retval     0        OK
@@ -373,7 +373,7 @@ parse_configfile_one(clixon_handle h,
 /*! Merge XML sub config file into main config-file
  *
  * @param[in]  h   Clixon handle
- * @param[in]  xt  Existing target XML 
+ * @param[in]  xt  Existing target XML
  * @param[in]  xe  Source XML (merge this to xt)
  * @retval     0   OK
  * @retval    -1   Error
@@ -439,8 +439,9 @@ merge_control_xml(clixon_handle h,
             }
             continue;
         }
-        /* Ignored from file due to bootstrapping */
-        if (strcmp(name,"CLICON_CONFIGFILE")==0) {
+        /* Ignored from extra files due to bootstrapping */
+        if (strcmp(name,"CLICON_CONFIGFILE") == 0 ||
+            strcmp(name,"CLICON_CONFIGDIR") == 0) {
             continue;
         }
         /* List options for configure options that are lists or leaf-lists: append to main */
@@ -713,6 +714,40 @@ clicon_option_add(clixon_handle h,
     return retval;
 }
 
+/*! Set bootstrap option in config tree, overriding value from file
+ *
+ * CLICON_CONFIGFILE and CLICON_CONFIGDIR may be given on the command line
+ * (-f/-E), which overrides the main config file.
+ * @param[in]  xconfig  Config tree, bound to clixon-config yang
+ * @param[in]  name     Option name
+ * @param[in]  value    Option value
+ * @retval     0        OK
+ * @retval    -1        Error
+ */
+static int
+config_bootstrap_set(cxobj      *xconfig,
+                     const char *name,
+                     const char *value)
+{
+    int        retval = -1;
+    cxobj     *x;
+    yang_stmt *y;
+
+    if ((x = xml_find_type(xconfig, NULL, name, CX_ELMNT)) != NULL){
+        if (xml_body_set(x, value) < 0)
+            goto done;
+    }
+    else {
+        if ((x = xml_new_body(name, xconfig, value)) == NULL)
+            goto done;
+        if ((y = yang_find(xml_spec(xconfig), Y_LEAF, name)) != NULL)
+            xml_spec_set(x, y);
+    }
+    retval = 0;
+ done:
+    return retval;
+}
+
 /*! Parse clixon yang file. Parse XML config file. Initialize option values
  *
  * Set default options, Read config-file, Check that all values are set.
@@ -722,8 +757,8 @@ clicon_option_add(clixon_handle h,
  * @param[in]  yspec  Yang spec of clixon config file
  * @retval     0      OK
  * @retval    -1      Error
- * @note Due to Bug: Top-level Yang symbol cannot be called "config" in any 
- *       imported yang file, the config module needs to be isolated from all 
+ * @note Due to Bug: Top-level Yang symbol cannot be called "config" in any
+ *       imported yang file, the config module needs to be isolated from all
  *       other yang modules.
  */
 int
@@ -767,14 +802,11 @@ clicon_options_main(clixon_handle h)
         clixon_err(OE_UNIX, errno, "strdup");
         goto done;
     }
-
-    /* Read configfile first without yangspec, and without extra config dir for bootstrapping, 
-     * see second time below with proper yangspec and extra config dir
-     * (You need to read the config-file to get the YANG_DIR to find the clixon yang-spec)
+    /* Read configfile first without yangspec, see second time below with proper yangspec
+     * You need to read the config-file to get the YANG_DIR to find the clixon yang-spec
      * Difference from parsing with yangspec is:
      * - no default values
      * - no sanity checks
-     * - no extra config dir
      */
     if (parse_configfile(h, configfile, extraconfdir, NULL, &xconfig) < 0)
         goto done;
@@ -811,6 +843,15 @@ clicon_options_main(clixon_handle h)
     if (xml_spec(xconfig) == NULL){
         clixon_err(OE_CFG, 0, "Config file %s: did not find corresponding Yang specification\nHint: File does not begin with: <clixon-config xmlns=\"%s\"> or clixon-config.yang not found?", configfile, CLIXON_CONF_NS);
         goto done;
+    }
+    /* Bootstrap options: command-line (or default) values override main file */
+    if (config_bootstrap_set(xconfig, "CLICON_CONFIGFILE", configfile) < 0)
+        goto done;
+    if (extraconfdir){ /* -E override */
+        if (config_bootstrap_set(xconfig, "CLICON_CONFIGDIR", extraconfdir) < 0)
+            goto done;
+        if (clicon_option_str_set(h, "CLICON_CONFIGDIR", extraconfdir) < 0)
+            goto done;
     }
     yspec = NULL;
     /* Set clixon_conf pointer to handle */
@@ -930,7 +971,7 @@ clicon_option_exists(clixon_handle h,
  * @retval    string  value of option if found
  * @retval    NULL    If option not found, or value of option is NULL
  * clicon options should be strings.
- * @note To differentiate the two reasons why NULL may be returned, use function 
+ * @note To differentiate the two reasons why NULL may be returned, use function
  * clicon_option_exists() before the call
  */
 char *
@@ -944,7 +985,7 @@ clicon_option_str(clixon_handle h,
     return clicon_hash_value(copt, name, NULL);
 }
 
-/*! Set a single string option via handle 
+/*! Set a single string option via handle
  *
  * @param[in] h       clixon_handle
  * @param[in] name    option name
@@ -1018,7 +1059,7 @@ clicon_option_int_set(clixon_handle h,
  *  if (clicon_option_exists(h, "X")
  *      return clicon_option_bool(h, "X");
  *  else
- *      return 0; # default false? 
+ *      return 0; # default false?
  * @endcode
  * Note that 0 can be both error and false.
  * This means that it should be used together with clicon_option_exists() and
@@ -1063,7 +1104,7 @@ clicon_option_bool_set(clixon_handle h,
     return clicon_option_str_set(h, name, s);
 }
 
-/*! Delete option 
+/*! Delete option
  *
  * @param[in] h     Clixon handle
  * @param[in] name  Name of option to delete
@@ -1079,7 +1120,7 @@ clicon_option_del(clixon_handle h,
 
 /*-----------------------------------------------------------------
  * Specific option access functions for YANG configuration variables.
- * Sometimes overridden by command-line options, 
+ * Sometimes overridden by command-line options,
  * such as -f for CLICON_CONFIGFILE
  * @see yang/clixon-config@<date>.yang
  * You can always use the basic access functions, such as
@@ -1105,7 +1146,7 @@ clicon_cli_varonly(clixon_handle h)
         return 0;
 }
 
-/*! Get family of backend socket: AF_UNIX, AF_INET or AF_INET6 
+/*! Get family of backend socket: AF_UNIX, AF_INET or AF_INET6
  *
  * @see clixon-config@<date>.yang CLICON_SOCK_FAMILY
  * @param[in] h     Clixon handle
@@ -1128,7 +1169,7 @@ clicon_sock_family(clixon_handle h)
         return -1;
 }
 
-/*! Get port for backend socket in case of AF_INET or AF_INET6 
+/*! Get port for backend socket in case of AF_INET or AF_INET6
  *
  * @param[in] h     Clixon handle
  * @retval    port  Socket port
@@ -1144,7 +1185,7 @@ clicon_sock_port(clixon_handle h)
     return atoi(s);
 }
 
-/*! Set if all configuration changes are committed automatically 
+/*! Set if all configuration changes are committed automatically
  *
  * @param[in] h     Clixon handle
  * @retval    flag  Autocommit (or not)
@@ -1243,7 +1284,7 @@ clicon_yang_regexp(clixon_handle h)
  * Such as handles to plugins, API:s and parsed structures
  *--------------------------------------------------------------------*/
 
-/*! Get quiet mode eg -q option, do not print notifications on stdout 
+/*! Get quiet mode eg -q option, do not print notifications on stdout
  *
  * @param[in] h      Clixon handle
  * @retval    flag   quiet mode on or off

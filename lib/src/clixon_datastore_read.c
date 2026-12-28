@@ -995,8 +995,8 @@ xmldb_get_cache(clixon_handle h,
     int                     retval = -1;
     cxobj                  *xt = NULL; /* (cached) top of tree */
     db_elmnt               *de = NULL;
+    enum xmldb_cache_status status;
     int                     ret;
-    enum xmldb_cache_status  status;
 
     clixon_debug(CLIXON_DBG_DATASTORE | CLIXON_DBG_DETAIL, "%s", db);
     if ((de = xmldb_find(h, db)) == NULL){

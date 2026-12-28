@@ -90,7 +90,7 @@ cat <<EOF > $cfg
 </clixon-config>
 EOF
 
-expectpart "$($clixon_cli -1 -f $cfg -E $cdir -C xml)" 0 "<CLICON_MODULE_SET_ID>1</CLICON_MODULE_SET_ID>" "<CLICON_FEATURE>test1</CLICON_FEATURE>" --not-- "<CLICON_FEATURE>test2</CLICON_FEATURE>"
+expectpart "$($clixon_cli -1 -f $cfg -E $cdir -C xml)" 0 "<CLICON_MODULE_SET_ID>1</CLICON_MODULE_SET_ID>" "<CLICON_FEATURE>test1</CLICON_FEATURE>" "<CLICON_CONFIGDIR>$cdir</CLICON_CONFIGDIR>" "<CLICON_CONFIGFILE>$cfg</CLICON_CONFIGFILE>" --not-- "<CLICON_FEATURE>test2</CLICON_FEATURE>" "notexist"
 
 new "Start with empty configdir"
 cat <<EOF > $cfg
