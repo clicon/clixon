@@ -75,6 +75,7 @@ int    uri_str2cvec(const char *string, const char delim1, const char delim2, in
 int    uri_percent_encode(char **encp, const char *fmt, ...) __attribute__ ((format (printf, 2, 3)));
 int    xml_chardata_encode(char **escp, int quote, const char *fmt, ... ) __attribute__ ((format (printf, 3, 4)));
 int    xml_chardata_cbuf_append(cbuf *cb, int quote, const char *str);
+int    xml_attr_cbuf_append(cbuf *cb, const char *prefix, const char *name, const char *value);
 int    xml_chardata_decode(char **escp, const char *fmt,...);
 int    uri_percent_decode(const char *enc, char **str);
 int    clixon_base64_encode(const char *in, size_t inlen, char **outp);

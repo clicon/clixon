@@ -629,6 +629,69 @@ clixon_base64_decode(const char *in,
     return retval;
 }
 
+/*! Encode characters according to XML definition and append to cbuf
+ *
+ * Common code for XML encoding functions
+ * @param[in]  cb     CLIgen buf
+ * @param[in]  quote  Also encode ' and " (eg for attributes)
+ * @param[in]  cdata  Pass <![CDATA[...]]> sections through unencoded
+ * @param[in]  str    Not-encoded input string
+ * @see xml_chardata_encode for the encoding rules
+ */
+static void
+xml_encode_cbuf(cbuf       *cb,
+                int         quote,
+                int         cdata,
+                const char *str)
+{
+    size_t i;
+    size_t len;
+    int    incdata = 0; /* when set, skip encoding */
+
+    len = strlen(str);
+    for (i=0; i<len; i++){
+        if (incdata){
+            if (strncmp(&str[i], "]]>", strlen("]]>")) == 0){
+                incdata = 0;
+                cbuf_append(cb, str[i++]);
+                cbuf_append(cb, str[i++]);
+            }
+            cbuf_append(cb, str[i]);
+        }
+        else
+            switch (str[i]){
+            case '&':
+                cbuf_append_str(cb, "&amp;");
+                break;
+            case '<':
+                if (cdata && strncmp(&str[i], "<![CDATA[", strlen("<![CDATA[")) == 0){
+                    cbuf_append(cb, str[i]);
+                    incdata++;
+                    break;
+                }
+                cbuf_append_str(cb, "&lt;");
+                break;
+            case '>':
+                cbuf_append_str(cb, "&gt;");
+                break;
+            case '\'':
+                if (quote)
+                    cbuf_append_str(cb, "&apos;");
+                else
+                    cbuf_append(cb, str[i]);
+                break;
+            case '"':
+                if (quote)
+                    cbuf_append_str(cb, "&quot;");
+                else
+                    cbuf_append(cb, str[i]);
+                break;
+            default:
+                cbuf_append(cb, str[i]);
+            }
+    }
+}
+
 /*! Encode escape characters according to XML definition
  *
  * @param[out]  encp   Encoded malloced output string
@@ -664,13 +727,8 @@ xml_chardata_encode(char      **escp,
     int     retval = -1;
     char   *str = NULL;  /* Expanded format string w stdarg */
     int     fmtlen;
-    char   *esc = NULL;
-    int     l;
-    int     len;
-    int     i, j;
-    int     cdata; /* when set, skip encoding */
+    cbuf   *cb = NULL;
     va_list args;
-    size_t  slen;
 
     /* Two steps: (1) read in the complete format string */
     va_start(args, fmt); /* dryrun */
@@ -684,133 +742,22 @@ xml_chardata_encode(char      **escp,
     va_start(args, fmt); /* real */
     vsnprintf(str, fmtlen, fmt, args);
     va_end(args);
-    /* Now str is the combined fmt + ...
-     * Step (2) encode and expand str --> enc
-     * First compute length (do nothing) */
-    len = 0; cdata = 0;
-    slen = strlen(str);
-    for (i=0; i<slen; i++){
-        if (cdata){
-            if (strncmp(&str[i], "]]>", strlen("]]>")) == 0){
-                cdata = 0;
-                len += 3;
-                i += 2;
-            }
-            else
-                len++;
-        }
-        else
-            switch (str[i]){
-            case '&':
-                len += strlen("&amp;");
-                break;
-            case '<':
-                if (strncmp(&str[i], "<![CDATA[", strlen("<![CDATA[")) == 0){
-                    len++;
-                    cdata++;
-                }
-                else
-                    len += strlen("&lt;");
-                break;
-            case '>':
-                len += strlen("&gt;");
-                break;
-            case '\'':
-                if (quote)
-                    len += strlen("&apos;");
-                else
-                    len++;
-            break;
-            case '"':
-                if (quote)
-                    len += strlen("&quot;");
-                else
-                    len++;
-                break;
-            default:
-                len++;
-            }
-    }
-    len++; /* trailing \0 */
-    /* We know length, allocate encoding buffer  */
-    if ((esc = malloc(len)) == NULL){
-        clixon_err(OE_UNIX, errno, "malloc");
+    /* (2) encode str */
+    if ((cb = cbuf_new()) == NULL){
+        clixon_err(OE_UNIX, errno, "cbuf_new");
         goto done;
     }
-    memset(esc, 0, len);
-    /* Same code again, but now actually encode into output buffer */
-    j = 0; cdata = 0;
-    slen = strlen(str);
-    for (i=0; i<slen; i++){
-        if (cdata){
-            if (strncmp(&str[i], "]]>", strlen("]]>")) == 0){
-                cdata = 0;
-                esc[j++] = str[i++];
-                esc[j++] = str[i++];
-            }
-            esc[j++] = str[i];
-        }
-        else
-        switch (str[i]){
-        case '&':
-            if ((l=snprintf(&esc[j], 6, "&amp;")) < 0){
-                clixon_err(OE_UNIX, errno, "snprintf");
-                goto done;
-            }
-            j += l;
-            break;
-        case '<':
-            if (strncmp(&str[i], "<![CDATA[", strlen("<![CDATA[")) == 0){
-                esc[j++] = str[i];
-                cdata++;
-                break;
-            }
-            if ((l=snprintf(&esc[j], 5, "&lt;")) < 0){
-                clixon_err(OE_UNIX, errno, "snprintf");
-                goto done;
-            }
-            j += l;
-            break;
-        case '>':
-            if ((l=snprintf(&esc[j], 5, "&gt;")) < 0){
-                clixon_err(OE_UNIX, errno, "snprintf");
-                goto done;
-            }
-            j += l;
-            break;
-        case '\'':
-            if (quote){
-                if ((l=snprintf(&esc[j], 7, "&apos;")) < 0){
-                    clixon_err(OE_UNIX, errno, "snprintf");
-                    goto done;
-                }
-                j += l;
-            }
-            else
-                esc[j++] = str[i];
-            break;
-        case '"':
-            if (quote){
-                if ((l=snprintf(&esc[j], 7, "&quot;")) < 0){
-                    clixon_err(OE_UNIX, errno, "snprintf");
-                    goto done;
-                }
-                j += l;
-            }
-            else
-                esc[j++] = str[i];
-            break;
-        default:
-            esc[j++] = str[i];
-        }
+    xml_encode_cbuf(cb, quote, 1, str);
+    if ((*escp = strdup(cbuf_get(cb))) == NULL){
+        clixon_err(OE_UNIX, errno, "strdup");
+        goto done;
     }
-    *escp = esc;
     retval = 0;
  done:
     if (str)
         free(str);
-    if (retval < 0 && esc)
-        free(esc);
+    if (cb)
+        cbuf_free(cb);
     return retval;
 }
 
@@ -827,58 +774,43 @@ xml_chardata_cbuf_append(cbuf       *cb,
                          int         quote,
                          const char *str)
 {
-    int    retval = -1;
-    int    i;
-    int    cdata; /* when set, skip encoding */
-    size_t len;
+    xml_encode_cbuf(cb, quote, 1, str);
+    return 0;
+}
 
-    /* The original of this code is in xml_chardata_encode */
-    /* Step: encode and expand str --> enc */
-    /* Same code again, but now actually encode into output buffer */
-    cdata = 0;
-    len = strlen(str);
-    for (i=0; i<len; i++){
-        if (cdata){
-            if (strncmp(&str[i], "]]>", strlen("]]>")) == 0){
-                cdata = 0;
-                cbuf_append(cb, str[i++]);
-                cbuf_append(cb, str[i++]);
-            }
-            cbuf_append(cb, str[i]);
-        }
+/*! Append XML attribute with encoded value to cbuf: ' prefix:name="value"'
+ *
+ * CDATA is not recognized since it is not valid in attribute values,
+ * & < > " ' are always encoded.
+ * @param[in]  cb      CLIgen buf
+ * @param[in]  prefix  Attribute prefix, or NULL
+ * @param[in]  name    Attribute name
+ * @param[in]  value   Not-encoded value, if NULL nothing is appended
+ * @retval     0       OK
+ * @retval    -1       Error
+ */
+int
+xml_attr_cbuf_append(cbuf       *cb,
+                     const char *prefix,
+                     const char *name,
+                     const char *value)
+{
+    int retval = -1;
+
+    if (cb == NULL || name == NULL){
+        clixon_err(OE_XML, EINVAL, "cb or name is NULL");
+        goto done;
+    }
+    if (value != NULL){
+        if (prefix)
+            cprintf(cb, " %s:%s=\"", prefix, name);
         else
-            switch (str[i]){
-            case '&':
-                cbuf_append_str(cb, "&amp;");
-                break;
-            case '<':
-                if (strncmp(&str[i], "<![CDATA[", strlen("<![CDATA[")) == 0){
-                    cbuf_append(cb, str[i]);
-                    cdata++;
-                    break;
-                }
-                cbuf_append_str(cb, "&lt;");
-                break;
-            case '>':
-                cbuf_append_str(cb, "&gt;");
-                break;
-            case '\'':
-                if (quote)
-                    cbuf_append_str(cb, "&apos;");
-                else
-                    cbuf_append(cb, str[i]);
-                break;
-            case '"':
-                if (quote)
-                    cbuf_append_str(cb, "&quot;");
-                else
-                    cbuf_append(cb, str[i]);
-                break;
-            default:
-                cbuf_append(cb, str[i]);
-            }
+            cprintf(cb, " %s=\"", name);
+        xml_encode_cbuf(cb, 1, 0, value);
+        cbuf_append(cb, '"');
     }
     retval = 0;
+ done:
     return retval;
 }
 
