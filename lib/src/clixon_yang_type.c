@@ -679,7 +679,7 @@ cv_validate1(clixon_handle h,
                 if ((str = cv_string_get(cv)) == NULL)
                     uu = 0; /* equal no string with empty string for range check */
                 else
-                    uu = strlen(str);
+                    uu = clixon_utf8_strlen(str);
                 rets = range_check(uu, cv1, cv2, uint64);
                 break;
             default:

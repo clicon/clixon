@@ -88,6 +88,7 @@ Developers may need to change their code
 
 ### Corrected Bugs
 
+* Fixed: [YANG length and XPath string-length count UTF-8 bytes instead of characters](https://github.com/clicon/clixon/issues/730)
 * Fixed: [Event notifications are accepted without a matching YANG definition](https://github.com/clicon/clixon/issues/577)
 * Fixed: Unencoded usernames, groupnames, xpath filters and stream names in internal NETCONF messages
 * Fixed: XPath /descendant:: could cause crash
