@@ -583,7 +583,7 @@ api_data_write(clixon_handle  h,
     cprintf(cbx, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cbx, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL){
-        cprintf(cbx, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cbx, CLIXON_LIB_PREFIX, "username", username);
         cprintf(cbx, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     }
     cprintf(cbx, " xmlns:%s=\"%s\"",
@@ -823,7 +823,7 @@ api_data_delete(clixon_handle  h,
     cprintf(cbx, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cbx, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL){
-        cprintf(cbx, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cbx, CLIXON_LIB_PREFIX, "username", username);
         cprintf(cbx, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     }
     cprintf(cbx, " xmlns:%s=\"%s\"",

@@ -1098,7 +1098,8 @@ from_client_create_subscription(clixon_handle h,
     char          *ftype;
     char          *starttime = NULL;
     char          *stoptime = NULL;
-    char          *selector = NULL;
+    char          *selector = NULL;   /* decoded, malloced */
+    char          *str;
     struct timeval start;
     struct timeval stop;
     cvec          *nsc = NULL;
@@ -1138,7 +1139,14 @@ from_client_create_subscription(clixon_handle h,
                     goto done;
                 goto ok;
             }
-            if ((selector = xml_find_value(xfilter, "select")) == NULL)
+            if ((str = xml_find_value(xfilter, "select")) == NULL){
+                if (netconf_missing_attribute(cbret, "application", "select",
+                                              "xpath filter requires select attribute") < 0)
+                    goto done;
+                goto ok;
+            }
+            /* Attribute values are stored XML-encoded, decode them */
+            if (xml_chardata_decode(&selector, "%s", str) < 0)
                 goto done;
         }
     }
@@ -1168,6 +1176,8 @@ from_client_create_subscription(clixon_handle h,
   done:
     if (nsc)
         xml_nsctx_free(nsc);
+    if (selector)
+        free(selector);
     return retval;
 }
 
@@ -1764,8 +1774,9 @@ from_client_msg(clixon_handle h,
     char                *rpc = NULL;
     char                *module = NULL;
     cbuf                *cbret = NULL; /* return message */
-    char                *username;
-    char                *groupname;
+    char                *username = NULL;   /* decoded, malloced */
+    char                *groupname = NULL;  /* decoded, malloced */
+    char                *str;
     yang_stmt           *yspec;
     yang_stmt           *ye;
     yang_stmt           *ymod;
@@ -1913,11 +1924,16 @@ from_client_msg(clixon_handle h,
     netconf_monitoring_counter_inc(h, "in-rpcs");
     /* Message-id for replies */
     msg_id = xml_find_value(x, "message-id");
-    /* Username may be used by callbacks, etc. Should be set for NACM to work properly */
-    username = xml_find_value(x, "username");
+    /* Username may be used by callbacks, etc. Should be set for NACM to work properly
+     * Attribute values are stored XML-encoded, decode them */
+    if ((str = xml_find_value(x, "username")) != NULL &&
+        xml_chardata_decode(&username, "%s", str) < 0)
+        goto done;
     clicon_username_set(h, username);
     /* Explicit groupname the client wants to match, instead of picking an implicit */
-    groupname = xml_find_value(x, "groupname");
+    if ((str = xml_find_value(x, "groupname")) != NULL &&
+        xml_chardata_decode(&groupname, "%s", str) < 0)
+        goto done;
     clixon_groupname_set(h, groupname);
     ix = 0;
     while ((xe = xml_child_iter(x, &ix, CX_ELMNT)) != NULL) {
@@ -2062,6 +2078,14 @@ from_client_msg(clixon_handle h,
         cbuf_free(cbce);
     if (cbret)
         cbuf_free(cbret);
+    if (username){
+        free(username);
+        username = NULL;
+    }
+    if (groupname){
+        free(groupname);
+        groupname = NULL;
+    }
     /* Sanity: log if clixon_err() is not called ! */
     if (retval < 0 && clixon_err_category() < 0)
         clixon_log(h, LOG_NOTICE, "%s: Internal error: No clixon_err call on RPC error (message: %s)",

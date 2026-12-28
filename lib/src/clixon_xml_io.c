@@ -307,9 +307,8 @@ xml2file_recurse(FILE                *f,
         (*fn)(f, " ");
         if (namespace)
             (*fn)(f, "%s:", namespace);
-        if (xml_chardata_encode(&encstr, 1, "%s", xml_value(x)) < 0)
-            goto done;
-        (*fn)(f, "%s=\"%s\"", name, encstr);
+        /* Attribute values are stored XML-encoded, print as is, as in xml2cbuf_recurse */
+        (*fn)(f, "%s=\"%s\"", name, xml_value(x));
         break;
     case CX_ELMNT:
         if (pretty && prefix)

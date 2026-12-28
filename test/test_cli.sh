@@ -201,6 +201,9 @@ expectpart "$($clixon_cli -1 -f $cfg set interfaces interface eth/0/0)" 0 "^$"
 new "cli show configuration XX"
 expectpart "$($clixon_cli -1 -f $cfg show conf cli)" 0 "^set interfaces interface eth/0/0"
 
+new "cli username with XML special chars"
+expectpart "$($clixon_cli -1 -f $cfg -U 'a"b<c&d' show conf cli)" 0 "^set interfaces interface eth/0/0"
+
 new "cli configure using encoded chars data <&"
 # problems in changing to expectpart with escapes
 expectpart "$($clixon_cli -1 -f $cfg set interfaces interface eth/0/0 description "\"foo<&bar\"")" 0 ""

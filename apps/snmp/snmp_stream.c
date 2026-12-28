@@ -362,12 +362,14 @@ snmp_stream_subscribe(clixon_handle  h,
         clixon_err(OE_SNMP, errno, "cbuf_new");
         goto done;
     }
-    cprintf(cb, "<rpc xmlns=\"%s\" username=\"%s\" %s><create-subscription xmlns=\"%s\"><stream>%s</stream>",
-            NETCONF_BASE_NAMESPACE,
-            clicon_username_get(h),
-            NETCONF_MESSAGE_ID_ATTR,
-            EVENT_RFC5277_NAMESPACE,
-            stream);
+    cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
+    if (xml_attr_cbuf_append(cb, NULL, "username", clicon_username_get(h)) < 0)
+        goto done;
+    cprintf(cb, " %s><create-subscription xmlns=\"%s\"><stream>",
+            NETCONF_MESSAGE_ID_ATTR, EVENT_RFC5277_NAMESPACE);
+    if (xml_chardata_cbuf_append(cb, 0, stream) < 0)
+        goto done;
+    cprintf(cb, "</stream>");
     cprintf(cb, "</create-subscription></rpc>]]>]]>");
     if (clicon_rpc_netconf(h, cbuf_get(cb), &xret, &s) < 0)
         goto done;
@@ -430,10 +432,11 @@ get_all_streams_from_backend(clixon_handle    h,
         goto done;
     }
     /* get all streams from backend */
-    cprintf(cb, "<rpc xmlns=\"%s\" username=\"%s\" %s><get><filter type=\"subtree\">"
+    cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
+    if (xml_attr_cbuf_append(cb, NULL, "username", clicon_username_get(h)) < 0)
+        goto done;
+    cprintf(cb, " %s><get><filter type=\"subtree\">"
             "<netconf xmlns=\"%s\"><streams/></netconf></filter></get></rpc>]]>]]>",
-            NETCONF_BASE_NAMESPACE,
-            clicon_username_get(h),
             NETCONF_MESSAGE_ID_ATTR,
             EVENT_RFC5277_NAMESPACE);
     if (clicon_rpc_netconf(h, cbuf_get(cb), &xret, NULL) < 0)

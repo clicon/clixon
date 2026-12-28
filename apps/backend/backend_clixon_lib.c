@@ -1307,7 +1307,7 @@ from_client_translate_format(clixon_handle h,
                         cprintf(cb, "<rpc xmlns=\"%s\" %s",
                                       NETCONF_BASE_NAMESPACE, NETCONF_MESSAGE_ID_ATTR);
                         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
-                        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, clicon_username_get(h));
+                        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", clicon_username_get(h));
                         cprintf(cb, "><edit-config><target><candidate/></target><config>");
                         if (pretty)
                             cprintf(cb, "\n");

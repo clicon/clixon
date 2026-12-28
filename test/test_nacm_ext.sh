@@ -273,6 +273,9 @@ expectpart "$($clixon_cli -1 -U guest -l o -f $cfg show conf)" 255 "application 
 new "cli rpc as admin"
 expectpart "$($clixon_cli -1 -U andy -l o -f $cfg rpc ipv4)" 0 '<x xmlns="urn:example:clixon">ipv4</x><y xmlns="urn:example:clixon">42</y>'
 
+new "cli rpc as admin user with XML special chars"
+expectpart "$($clixon_cli -1 -U 'a&b' -l o -f $cfg rpc ipv4)" 0 '<x xmlns="urn:example:clixon">ipv4</x><y xmlns="urn:example:clixon">42</y>'
+
 new "cli rpc as limited"
 expectpart "$($clixon_cli -1 -U wilma -l o -f $cfg rpc ipv4)" 255 "access-denied default deny"
 

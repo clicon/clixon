@@ -343,13 +343,10 @@ api_data_post(clixon_handle  h,
      */
     cprintf(cbx, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL){
-        cprintf(cbx, " %s:username=\"%s\" xmlns:%s=\"%s\"",
-                NETCONF_BASE_PREFIX,
-                username?username:"",
-                NETCONF_BASE_PREFIX,
-                NETCONF_BASE_NAMESPACE);
+        xml_attr_cbuf_append(cbx, CLIXON_LIB_PREFIX, "username", username);
+        cprintf(cbx, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     }
-    cprintf(cbx, " %s>", NETCONF_MESSAGE_ID_ATTR); /* bind nc to netconf namespace */
+    cprintf(cbx, " %s>", NETCONF_MESSAGE_ID_ATTR);
     if (restconf_edit_config_open(h, cbx, ds) < 0)
         goto done;
     cprintf(cbx, "<default-operation>none</default-operation>");
@@ -759,7 +756,7 @@ api_operations_post(clixon_handle  h,
     yang_stmt *y = NULL;
     cxobj     *xoutput = NULL;
     cxobj     *xe;
-    char      *username;
+    cbuf      *cbr = NULL;
     cbuf      *cbret = NULL;
     char      *prefix = NULL;
     char      *id = NULL;
@@ -812,15 +809,16 @@ api_operations_post(clixon_handle  h,
     /* 3. Build xml tree with user and rpc:
      * <rpc username="foo"><myfn xmlns="uri"/>
      */
-    if ((username = clicon_username_get(h)) != NULL){
-        if (clixon_xml_parse_va(YB_NONE, NULL, &xtop, NULL, "<rpc xmlns=\"%s\" username=\"%s\" %s/>",
-                                NETCONF_BASE_NAMESPACE, username, NETCONF_MESSAGE_ID_ATTR) < 0)
-            goto done;
+    if ((cbr = cbuf_new()) == NULL){
+        clixon_err(OE_UNIX, errno, "cbuf_new");
+        goto done;
     }
-    else
-        if (clixon_xml_parse_va(YB_NONE, NULL, &xtop, NULL, "<rpc xmlns=\"%s\" %s/>",
-                                NETCONF_BASE_NAMESPACE, NETCONF_MESSAGE_ID_ATTR) < 0)
-            goto done;
+    cprintf(cbr, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
+    if (xml_attr_cbuf_append(cbr, NULL, "username", clicon_username_get(h)) < 0)
+        goto done;
+    cprintf(cbr, " %s/>", NETCONF_MESSAGE_ID_ATTR);
+    if (clixon_xml_parse_string(cbuf_get(cbr), YB_NONE, NULL, &xtop, NULL) < 0)
+        goto done;
     if (xml_rootchild(xtop, 0, &xtop) < 0)
         goto done;
     xbot = xtop;
@@ -957,5 +955,7 @@ api_operations_post(clixon_handle  h,
         xml_free(xerr);
     if (cbret)
         cbuf_free(cbret);
+    if (cbr)
+        cbuf_free(cbr);
    return retval;
 }

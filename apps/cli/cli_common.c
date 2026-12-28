@@ -1355,6 +1355,7 @@ save_config_file(clixon_handle h,
     enum format_enum format = FORMAT_XML;
     char            *prefix = "set "; /* XXX hardcoded */
     int              pretty = 1;     /* XXX hardcoded */
+    cbuf            *cba = NULL;
 
     if (cvec_len(argv) < 2 || cvec_len(argv) > 4){
         clixon_err(OE_PLUGIN, EINVAL, "Received %d arguments. Expected: <dbname>,<varname>[,<format>]",
@@ -1421,7 +1422,13 @@ save_config_file(clixon_handle h,
         fprintf(f, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
         fprintf(f, " %s", NETCONF_MESSAGE_ID_ATTR);
         fprintf(f, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
-        fprintf(f, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, clicon_username_get(h));
+        if ((cba = cbuf_new()) == NULL){
+            clixon_err(OE_UNIX, errno, "cbuf_new");
+            goto done;
+        }
+        if (xml_attr_cbuf_append(cba, CLIXON_LIB_PREFIX, "username", clicon_username_get(h)) < 0)
+            goto done;
+        fprintf(f, "%s", cbuf_get(cba));
         fprintf(f, "><edit-config><target><candidate/></target>");
         fprintf(f, "\n");
         if (clixon_xml2file(f, xt, 0, pretty, NULL, fprintf, 0, 1) < 0)
@@ -1438,6 +1445,8 @@ save_config_file(clixon_handle h,
         xml_free(xt);
     if (f != NULL)
         fclose(f);
+    if (cba)
+        cbuf_free(cba);
     return retval;
 }
 
@@ -2023,12 +2032,15 @@ cli_process_control(clixon_handle h,
         clixon_err(OE_UNIX, errno, "cbuf_new");
         goto done;
     }
-    cprintf(cb, "<rpc xmlns=\"%s\" username=\"%s\" %s>",
-            NETCONF_BASE_NAMESPACE,
-            clicon_username_get(h),
-            NETCONF_MESSAGE_ID_ATTR);
+    cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
+    if (xml_attr_cbuf_append(cb, NULL, "username", clicon_username_get(h)) < 0)
+        goto done;
+    cprintf(cb, " %s>", NETCONF_MESSAGE_ID_ATTR);
     cprintf(cb, "<process-control xmlns=\"%s\">", CLIXON_LIB_NS);
-    cprintf(cb, "<name>%s</name>", name);
+    cprintf(cb, "<name>");
+    if (xml_chardata_cbuf_append(cb, 0, name) < 0)
+        goto done;
+    cprintf(cb, "</name>");
     cprintf(cb, "<operation>%s</operation>", opstr);
     cprintf(cb, "</process-control>");
     cprintf(cb, "</rpc>");
@@ -2063,10 +2075,10 @@ cli_ping(clixon_handle h,
         clixon_err(OE_UNIX, errno, "cbuf_new");
         goto done;
     }
-    cprintf(cb, "<rpc xmlns=\"%s\" username=\"%s\" %s>",
-            NETCONF_BASE_NAMESPACE,
-            clicon_username_get(h),
-            NETCONF_MESSAGE_ID_ATTR);
+    cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
+    if (xml_attr_cbuf_append(cb, NULL, "username", clicon_username_get(h)) < 0)
+        goto done;
+    cprintf(cb, " %s>", NETCONF_MESSAGE_ID_ATTR);
     cprintf(cb, "<ping xmlns=\"%s\"/>", CLIXON_LIB_NS);
     cprintf(cb, "</rpc>");
     if (clicon_rpc_netconf(h, cbuf_get(cb), &xret, NULL) < 0)

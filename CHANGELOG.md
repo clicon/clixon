@@ -89,6 +89,7 @@ Developers may need to change their code
 ### Corrected Bugs
 
 * Fixed: [Event notifications are accepted without a matching YANG definition](https://github.com/clicon/clixon/issues/577)
+* Fixed: Unencoded usernames, groupnames, xpath filters and stream names in internal NETCONF messages
 * Fixed: XPath /descendant:: could cause crash
 * Fixed: [An empty value passes leafref validation](https://github.com/clicon/clixon/issues/647)
 * Fixed: XPath absolute path changed the context node of sibling sub-expressions

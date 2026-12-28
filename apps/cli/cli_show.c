@@ -696,6 +696,7 @@ cli_show_common(clixon_handle    h,
     cxobj     *xerr = NULL;
     int        cli_aware = 1;
     cbuf      *cb = NULL;
+    cbuf      *cba = NULL;
     yang_stmt *yspec0 = NULL;
     cxobj     *xp;
     int        i;
@@ -780,7 +781,13 @@ cli_show_common(clixon_handle    h,
             cligen_output(stdout, "<rpc xmlns=\"%s\" %s",
                           NETCONF_BASE_NAMESPACE, NETCONF_MESSAGE_ID_ATTR);
             cligen_output(stdout, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
-            cligen_output(stdout, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, clicon_username_get(h));
+            if ((cba = cbuf_new()) == NULL){
+                clixon_err(OE_UNIX, errno, "cbuf_new");
+                goto done;
+            }
+            if (xml_attr_cbuf_append(cba, CLIXON_LIB_PREFIX, "username", clicon_username_get(h)) < 0)
+                goto done;
+            cligen_output(stdout, "%s", cbuf_get(cba));
             cligen_output(stdout, "><edit-config><target><candidate/></target><config>");
             if (pretty)
                 cligen_output(stdout, "\n");
@@ -801,6 +808,8 @@ cli_show_common(clixon_handle    h,
 done:
     if (cb)
         cbuf_free(cb);
+    if (cba)
+        cbuf_free(cba);
     if (vec)
         free(vec);
     if (xt)
@@ -1846,7 +1855,7 @@ cli_show_statistics(clixon_handle h,
         cbuf_reset(cb);
         cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, clicon_username_get(h));
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", clicon_username_get(h));
         cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR);
         cprintf(cb, ">");
         cprintf(cb, "<stats xmlns=\"%s\">", CLIXON_LIB_NS);
@@ -1880,7 +1889,7 @@ cli_show_statistics(clixon_handle h,
                 cbuf_reset(cb);
                 cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
                 cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
-                cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, clicon_username_get(h));
+                xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", clicon_username_get(h));
                 cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR);
                 cprintf(cb, ">");
                 cprintf(cb, "<stats xmlns=\"%s\">", CLIXON_LIB_NS);
@@ -1960,7 +1969,7 @@ cli_show_statistics(clixon_handle h,
                     cbuf_reset(cb);
                     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
                     cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
-                    cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, clicon_username_get(h));
+                    xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", clicon_username_get(h));
                     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR);
                     cprintf(cb, ">");
                     cprintf(cb, "<stats xmlns=\"%s\">", CLIXON_LIB_NS);

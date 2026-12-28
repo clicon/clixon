@@ -157,32 +157,36 @@ restconf_subscription(clixon_handle  h,
     }
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL){
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     }
     cprintf(cb, " message-id=\"%d\"", netconf_message_id_next(h));
     cprintf(cb, ">");
-    cprintf(cb, "<create-subscription xmlns=\"%s\"><stream>%s</stream>",
-            EVENT_RFC5277_NAMESPACE, name);
-    /* Print all fields */
+    cprintf(cb, "<create-subscription xmlns=\"%s\"><stream>", EVENT_RFC5277_NAMESPACE);
+    if (xml_chardata_cbuf_append(cb, 0, name) < 0)
+        goto done;
+    cprintf(cb, "</stream>");
+    /* Print all fields, query values are percent-decoded strings from the URI */
     for (i=0; i<cvec_len(qvec); i++){
         cv = cvec_i(qvec, i);
         vname = cv_name_get(cv);
         if (strcmp(vname, "start-time") == 0){
             cprintf(cb, "<startTime>");
-            cv2cbuf(cv, cb);
+            if (xml_chardata_cbuf_append(cb, 0, cv_string_get(cv)) < 0)
+                goto done;
             cprintf(cb, "</startTime>");
         }
         else if (strcmp(vname, "stop-time") == 0){
             cprintf(cb, "<stopTime>");
-            cv2cbuf(cv, cb);
+            if (xml_chardata_cbuf_append(cb, 0, cv_string_get(cv)) < 0)
+                goto done;
             cprintf(cb, "</stopTime>");
         }
         else if (strcmp(vname, "filter") == 0){
-            cprintf(cb, "<filter type=\"xpath\" select=\"");
-            if (xml_chardata_cbuf_append(cb, 1, cv_string_get(cv)) < 0)
+            cprintf(cb, "<filter type=\"xpath\"");
+            if (xml_attr_cbuf_append(cb, NULL, "select", cv_string_get(cv)) < 0)
                 goto done;
-            cprintf(cb, "\"/>");
+            cprintf(cb, "/>");
         }
     }
     cprintf(cb, "</create-subscription></rpc>]]>]]>");

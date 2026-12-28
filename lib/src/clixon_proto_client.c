@@ -111,11 +111,11 @@ create_hello(clixon_handle h,
 
     cprintf(cb, "<hello xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL){
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
         clixon_lib++;
     }
-    if ((groupname = clicon_username_get(h)) != NULL){
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+    if ((groupname = clixon_groupname_get(h)) != NULL){
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
         clixon_lib++;
     }
     /* RFC 6022 session parameters transport and source-host */
@@ -615,9 +615,9 @@ clixon_rpc_get_config1(clixon_handle h,
     if (username == NULL)
         username = clicon_username_get(h);
     if (username != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " xmlns:%s=\"%s\"",
@@ -625,11 +625,9 @@ clixon_rpc_get_config1(clixon_handle h,
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
     cprintf(cb, "><get-config><source><%s/></source>", db);
     if (xpath && strlen(xpath)){
-        cprintf(cb, "<%s:filter %s:type=\"xpath\" %s:select=\"",
-                NETCONF_BASE_PREFIX, NETCONF_BASE_PREFIX, NETCONF_BASE_PREFIX);
-        if (xml_chardata_cbuf_append(cb, 1, xpath) < 0)
+        cprintf(cb, "<%s:filter %s:type=\"xpath\"", NETCONF_BASE_PREFIX, NETCONF_BASE_PREFIX);
+        if (xml_attr_cbuf_append(cb, NETCONF_BASE_PREFIX, "select", xpath) < 0)
             goto done;
-        cprintf(cb, "\"");
         if (xml_nsctx_cbuf(cb, nsc) < 0)
             goto done;
         cprintf(cb, "/>");
@@ -736,9 +734,9 @@ clicon_rpc_edit_config(clixon_handle       h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -799,9 +797,9 @@ clicon_rpc_copy_config(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR);  /* XXX: use incrementing sequence */
@@ -855,9 +853,9 @@ clicon_rpc_delete_config(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR);  /* XXX: use incrementing sequence */
@@ -907,9 +905,9 @@ clicon_rpc_lock(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -959,9 +957,9 @@ clicon_rpc_unlock(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -1053,9 +1051,9 @@ clixon_rpc_get1(clixon_handle   h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " message-id=\"%d\"", netconf_message_id_next(h));
@@ -1075,11 +1073,9 @@ clixon_rpc_get1(clixon_handle   h,
     cprintf(cb, ">"); /* get */
     /* If xpath, add a filter */
     if (xpath && strlen(xpath)) {
-        cprintf(cb, "<%s:filter %s:type=\"xpath\" %s:select=\"",
-                NETCONF_BASE_PREFIX, NETCONF_BASE_PREFIX, NETCONF_BASE_PREFIX);
-        if (xml_chardata_cbuf_append(cb, 1, xpath) < 0)
+        cprintf(cb, "<%s:filter %s:type=\"xpath\"", NETCONF_BASE_PREFIX, NETCONF_BASE_PREFIX);
+        if (xml_attr_cbuf_append(cb, NETCONF_BASE_PREFIX, "select", xpath) < 0)
             goto done;
-        cprintf(cb, "\"");
         if (xml_nsctx_cbuf(cb, nsc) < 0)
             goto done;
         cprintf(cb, "/>");
@@ -1209,9 +1205,9 @@ clicon_rpc_get_pageable_list(clixon_handle   h,
     }
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " xmlns:%s=\"%s\"",
@@ -1234,11 +1230,9 @@ clicon_rpc_get_pageable_list(clixon_handle   h,
     cprintf(cb, ">"); /* get */
     /* If xpath, add a filter */
     if (xpath && strlen(xpath)) {
-        cprintf(cb, "<%s:filter %s:type=\"xpath\" %s:select=\"",
-                NETCONF_BASE_PREFIX, NETCONF_BASE_PREFIX, NETCONF_BASE_PREFIX);
-        if (xml_chardata_cbuf_append(cb, 1, xpath) < 0)
+        cprintf(cb, "<%s:filter %s:type=\"xpath\"", NETCONF_BASE_PREFIX, NETCONF_BASE_PREFIX);
+        if (xml_attr_cbuf_append(cb, NETCONF_BASE_PREFIX, "select", xpath) < 0)
             goto done;
-        cprintf(cb, "\"");
         if (xml_nsctx_cbuf(cb, nsc) < 0)
             goto done;
         cprintf(cb, "/>");
@@ -1356,9 +1350,9 @@ clicon_rpc_close_session(clixon_handle h)
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -1413,9 +1407,9 @@ clicon_rpc_kill_session(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -1467,9 +1461,9 @@ clicon_rpc_validate(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -1557,9 +1551,9 @@ clicon_rpc_commit(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -1636,9 +1630,9 @@ clicon_rpc_discard_changes(clixon_handle h)
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -1693,23 +1687,20 @@ clicon_rpc_create_subscription(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
     cprintf(cb, ">");
-    cprintf(cb, "<create-subscription xmlns=\"%s\">"
-            "<stream>%s</stream>"
-            "<filter type=\"xpath\" select=\"",
-            EVENT_RFC5277_NAMESPACE,
-            stream?stream:"");
-    if (filter) {
-        if (xml_chardata_cbuf_append(cb, 1, filter) < 0)
-            goto done;
-    }
-    cprintf(cb, "\" />" "</create-subscription>");
+    cprintf(cb, "<create-subscription xmlns=\"%s\"><stream>", EVENT_RFC5277_NAMESPACE);
+    if (xml_chardata_cbuf_append(cb, 0, stream?stream:"") < 0)
+        goto done;
+    cprintf(cb, "</stream><filter type=\"xpath\"");
+    if (xml_attr_cbuf_append(cb, NULL, "select", filter?filter:"") < 0)
+        goto done;
+    cprintf(cb, " /></create-subscription>");
     cprintf(cb, "</rpc>");
     if (clicon_rpc_msg_persistent(h, cb, &xret, s0) < 0)
         goto done;
@@ -1754,9 +1745,9 @@ clicon_rpc_update(clixon_handle h)
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR);  /* XXX: use incrementing sequence */
@@ -1808,9 +1799,9 @@ clicon_rpc_debug(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -1869,9 +1860,9 @@ clicon_rpc_restconf_debug(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -2000,9 +1991,9 @@ clixon_rpc_clixon_cache(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -2137,9 +2128,9 @@ clixon_rpc_config_path_info(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -2341,9 +2332,9 @@ clixon_rpc_translate_format(clixon_handle    h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -2454,9 +2445,9 @@ clicon_rpc_restart_plugin(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR); /* XXX: use incrementing sequence */
@@ -2520,9 +2511,9 @@ clixon_rpc_nacm_autocli_filter(clixon_handle          h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR);
@@ -2613,7 +2604,7 @@ clixon_rpc_nmda_compare(clixon_handle    h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL){
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     }
     cprintf(cb, " message-id=\"%d\">", netconf_message_id_next(h));

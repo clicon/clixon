@@ -1022,9 +1022,9 @@ gnmi_edit_candidate(clixon_handle h,
     cprintf(cb, "<rpc xmlns=\"%s\"", NETCONF_BASE_NAMESPACE);
     cprintf(cb, " xmlns:%s=\"%s\"", NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     if ((username = clicon_username_get(h)) != NULL)
-        cprintf(cb, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, username);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "username", username);
     if ((groupname = clixon_groupname_get(h)) != NULL)
-        cprintf(cb, " %s:groupname=\"%s\"", CLIXON_LIB_PREFIX, groupname);
+        xml_attr_cbuf_append(cb, CLIXON_LIB_PREFIX, "groupname", groupname);
     if (username != NULL || groupname != NULL)
         cprintf(cb, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
     cprintf(cb, " %s", NETCONF_MESSAGE_ID_ATTR);

@@ -16,6 +16,7 @@ NGROUPS=$(cat <<EOF
          <user-name>root</user-name>
          <user-name>admin</user-name>
          <user-name>andy</user-name>
+         <user-name>a&amp;b</user-name>
          $EXTRAUSER
        </group>
        <group>

@@ -459,15 +459,14 @@ clixon_client_get_xdata(clixon_handle h,
             NETCONF_BASE_PREFIX, NETCONF_BASE_NAMESPACE);
     cprintf(msg, " %s", NETCONF_MESSAGE_ID_ATTR);
     cprintf(msg, " xmlns:%s=\"%s\"", CLIXON_LIB_PREFIX, CLIXON_LIB_NS);
-    cprintf(msg, " %s:username=\"%s\"", CLIXON_LIB_PREFIX, clicon_username_get(h));
+    xml_attr_cbuf_append(msg, CLIXON_LIB_PREFIX, "username", clicon_username_get(h));
     cprintf(msg, "><get-config><source><%s/></source>", db);
     if (xpath && strlen(xpath)){
-        cprintf(msg, "<%s:filter %s:type=\"xpath\" xmlns=\"%s\" %s:select=\"%s\"",
+        cprintf(msg, "<%s:filter %s:type=\"xpath\" xmlns=\"%s\"",
                 NETCONF_BASE_PREFIX,
                 NETCONF_BASE_PREFIX,
-                namespace,
-                NETCONF_BASE_PREFIX,
-                xpath);
+                namespace);
+        xml_attr_cbuf_append(msg, NETCONF_BASE_PREFIX, "select", xpath);
         if (xml_nsctx_cbuf(msg, nsc) < 0)
             goto done;
         cprintf(msg, "/>");
