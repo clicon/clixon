@@ -411,6 +411,7 @@ send_notification_rpc(clixon_handle h,
     cxobj *x;
     cxobj *xev;
     cbuf  *cb = NULL;
+    int    ret;
 
     if (stream_find(h, "EXAMPLE") == NULL){
         clixon_err(OE_XML, 0, "No EXAMPLE stream");
@@ -430,9 +431,15 @@ send_notification_rpc(clixon_handle h,
     }
     if (clixon_xml2cbuf(cb, xev, 0, 0, NULL, -1, 0) < 0)
         goto done;
-    if (stream_notify(h, "EXAMPLE", "%s", cbuf_get(cb)) < 0)
+    if ((ret = stream_notify(h, "EXAMPLE", "%s", cbuf_get(cb))) < 0)
         goto done;
+    if (ret == 0){
+        if (netconf_operation_failed(cbret, "application", "Invalid notification: failed YANG binding") < 0)
+            goto done;
+        goto ok;
+    }
     cprintf(cbret, "<rpc-reply xmlns=\"%s\"><ok/></rpc-reply>", NETCONF_BASE_NAMESPACE);
+ ok:
     retval = 0;
  done:
     if (cb)

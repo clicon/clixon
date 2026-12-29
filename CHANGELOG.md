@@ -78,7 +78,7 @@ Expected: January 2027
 
 Developers may need to change their code
 
-* `stream_notify()` and `stream_notify_xml()` return -1 if a notification fails YANG binding
+* `stream_notify()` and `stream_notify_xml()` return 1 OK, 0 if a notification fails YANG binding (not delivered, not fatal), and -1 on fatal error
 * Removed stream API functions:
   * `stream_publish()`, `stream_publish_init()` and `stream_publish_exit()`
 * Added `wherensc` parameter to `clicon_rpc_get_pageable_list()`

@@ -648,8 +648,9 @@ stream_notify1(clixon_handle   h,
  * @param[in]  h       Clixon handle
  * @param[in]  stream  Name of event stream. CLICON is predefined as LOG stream
  * @param[in]  event   Notification as format string according to printf(3)
- * @retval     0       OK
- * @retval    -1       Error, including a notification which fails YANG binding
+ * @retval     1       OK
+ * @retval     0       Invalid notification: it fails YANG binding and is not delivered. Not fatal
+ * @retval    -1       Fatal error
  * @code
  *  if (stream_notify(h, "NETCONF", "<event><event-class>fault</event-class><reportingEntity><card>Ethernet0</card></reportingEntity><severity>major</severity></event>") < 0)
  *    err;
@@ -716,7 +717,8 @@ stream_notify(clixon_handle h,
         cbuf_reset(cb);
         if (xerr && clixon_xml2cbuf(cb, xerr, 0, 0, NULL, -1, 1) < 0)
             goto done;
-        clixon_err(OE_XML, 0, "Invalid notification: %s", cbuf_get(cb));
+        clixon_log(h, LOG_WARNING, "Invalid notification: %s", cbuf_get(cb));
+        retval = 0;
         goto done;
     }
     if (stream_notify1(h, es, &tv, xev) < 0)
@@ -727,7 +729,7 @@ stream_notify(clixon_handle h,
         xev = NULL; /* xml stored in replay_add and should not be freed */
     }
  ok:
-    retval = 0;
+    retval = 1;
   done:
     if (cb)
         cbuf_free(cb);
@@ -745,8 +747,9 @@ stream_notify(clixon_handle h,
  * @param[in]  h       Clixon handle
  * @param[in]  stream  Name of event stream. CLICON is predefined as LOG stream
  * @param[in]  xml     Notification as XML stream. Is copied.
- * @retval     0       OK
- * @retval    -1       Error, including a notification which fails YANG binding
+ * @retval     1       OK
+ * @retval     0       Invalid notification: it fails YANG binding and is not delivered. Not fatal
+ * @retval    -1       Fatal error
  * @see  stream_notify  Should be merged with this
  */
 int
@@ -798,7 +801,8 @@ stream_notify_xml(clixon_handle h,
         cbuf_reset(cb);
         if (xerr && clixon_xml2cbuf(cb, xerr, 0, 0, NULL, -1, 1) < 0)
             goto done;
-        clixon_err(OE_XML, 0, "Invalid notification: %s", cbuf_get(cb));
+        clixon_log(h, LOG_WARNING, "Invalid notification: %s", cbuf_get(cb));
+        retval = 0;
         goto done;
     }
     if (stream_notify1(h, es, &tv, xev) < 0)
@@ -809,7 +813,7 @@ stream_notify_xml(clixon_handle h,
         xev = NULL; /* xml stored in replay_add and should not be freed */
     }
  ok:
-    retval = 0;
+    retval = 1;
   done:
     if (cb)
         cbuf_free(cb);
