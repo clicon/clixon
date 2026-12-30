@@ -127,6 +127,17 @@ RULES=$(cat <<EOF
          </comment>
        </rule>
      </rule-list>
+     <rule-list>
+       <name>all-groups-acl</name>
+       <group>*</group>
+       <rule>
+         <name>permit-discard-changes</name>
+         <module-name>ietf-netconf</module-name>
+         <rpc-name>discard-changes</rpc-name>
+         <access-operations>exec</access-operations>
+         <action>permit</action>
+       </rule>
+     </rule-list>
 
      $NADMIN
 
@@ -186,6 +197,10 @@ expecteof_netconf "$clixon_netconf -qf $cfg -U guest" 0 "$DEFAULTHELLO" "<rpc $D
 
 new "deny-kill-session: admin ok (netconf)"
 expecteof_netconf "$clixon_netconf -qf $cfg -U andy" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><kill-session><session-id>44</session-id></kill-session></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
+
+# Rule-list group "*" applies to every group, RFC 8341 3.4.4 step 6
+new "group '*': guest discard-changes ok (netconf)"
+expecteof_netconf "$clixon_netconf -qf $cfg -U guest" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><discard-changes/></rpc>" "" "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
 
 # Rule 2: deny-delete-config
 new "deny-delete-config: limited fail (netconf)"

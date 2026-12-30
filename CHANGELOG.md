@@ -88,6 +88,7 @@ Developers may need to change their code
 
 ### Corrected Bugs
 
+* Fixed: NACM: add rule-list '*' to apply to every group 
 * Fixed: [Event notifications are accepted without a matching YANG definition](https://github.com/clicon/clixon/issues/577)
 * Fixed: Unencoded usernames, groupnames, xpath filters and stream names in internal NETCONF messages
 * Fixed: XPath /descendant:: could cause crash
