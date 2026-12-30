@@ -151,6 +151,7 @@ filter_xpath_again(clixon_handle h,
  *       given a sentinel depth (<= -2) that xml2cbuf_recurse() decodes as
  *       "unlimited until a marked node is reached, then count down from the
  *       decoded value"
+ * @note NACM pruning may free nodes in xvec, so xvec must not be dereferenced after it
  */
 static int
 get_nacm_and_reply(clixon_handle     h,
@@ -170,6 +171,14 @@ get_nacm_and_reply(clixon_handle     h,
     size_t  i;
     int     ret;
 
+    /* Mark target nodes before NACM pruning, since pruning may free xvec nodes */
+    if (xret != NULL && depth > 0){
+        /* Defensively clear stray marks from elsewhere, using depth is a narrow usecase */
+        if (xml_apply(xret, CX_ELMNT, (xml_applyfn_t*)xml_flag_reset, (void*)XML_FLAG_MARK) < 0)
+            goto done;
+        for (i = 0; i < xlen; i++)
+            xml_flag_set(xvec[i], XML_FLAG_MARK);
+    }
     /* Pre-NACM access step */
     xnacm = clicon_nacm_cache(h);
     if (xnacm != NULL){ /* Do NACM validation */
@@ -185,20 +194,11 @@ get_nacm_and_reply(clixon_handle     h,
     else{
         if (xml_name_set(xret, NETCONF_OUTPUT_DATA) < 0)
             goto done;
-        if (depth > 0){
-            /* Defensively clear stray marks from elsewhere, using depth is a narrow usecase */
-            if (xml_apply(xret, CX_ELMNT, (xml_applyfn_t*)xml_flag_reset, (void*)XML_FLAG_MARK) < 0)
-                goto done;
-            for (i = 0; i < xlen; i++)
-                xml_flag_set(xvec[i], XML_FLAG_MARK);
-            d = -(depth+2);
-        }
-        else
-            d = depth;
+        d = depth > 0 ? -(depth+2) : depth;
         ret = clixon_xml2cbuf1(cbret, xret, 0, 0, NULL, d, 0, 0, wdef);
         if (depth > 0)
-            for (i = 0; i < xlen; i++)
-                xml_flag_reset(xvec[i], XML_FLAG_MARK);
+            if (xml_apply(xret, CX_ELMNT, (xml_applyfn_t*)xml_flag_reset, (void*)XML_FLAG_MARK) < 0)
+                goto done;
         if (ret < 0)
             goto done;
     }

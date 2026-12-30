@@ -41,8 +41,8 @@
    Memcheck:Leak
    match-leak-kinds: reachable
    fun:*
-   fun:*
-   fun:_dl_map_object
+   ...
+   fun:_dl_map_*object
 }
 {
    supp6-fcgi
@@ -52,21 +52,12 @@
    fun:OS_LibInit
 }
 {
-   supp7
-   Memcheck:Leak
-   match-leak-kinds: reachable
-   fun:*
-   fun:*
-   fun:*
-   fun:_dl_map_object
-}
-{
    supp8
    Memcheck:Leak
    match-leak-kinds: reachable
    fun:*
-   fun:*
-   fun:_dl_close_worker
+   ...
+   fun:_dl_close_worker*
 }
 {
    supp9-dlopen-rtld-global
@@ -100,10 +91,43 @@
    fun:user2groups
 }
 {
+   supp-nss-sss-badfd
+   CoreError:FdBadUse
+   ...
+   obj:*/libnss_sss.so*
+}
+{
    supp-strerror-glibc-buffer
    Memcheck:Leak
    match-leak-kinds: reachable
    fun:malloc
    ...
    fun:strerror_l
+}
+{
+   supp-dl-lookup-unique
+   Memcheck:Leak
+   match-leak-kinds: reachable
+   fun:calloc
+   ...
+   fun:do_lookup_unique
+}
+{
+   supp-libstdcxx-dlopen-init
+   Memcheck:Leak
+   match-leak-kinds: reachable
+   fun:malloc
+   ...
+   fun:call_init*
+}
+{
+   supp-openssl-init-lock
+   Memcheck:Leak
+   match-leak-kinds: reachable
+   fun:malloc
+   fun:CRYPTO_malloc
+   fun:CRYPTO_zalloc
+   fun:CRYPTO_THREAD_lock_new
+   ...
+   fun:CRYPTO_THREAD_run_once
 }
