@@ -98,6 +98,16 @@ cat <<EOF > $fyang
 module example {
   namespace "urn:example:clixon";
   prefix ex;
+  import ietf-netconf-acm {
+    prefix nacm;
+  }
+  container protected {
+    description "Default-deny-all: hidden unless a rule permits it";
+    nacm:default-deny-all;
+    leaf p {
+      type string;
+    }
+  }
   container public {
     description "Publicly accessible config";
     leaf value {
@@ -251,11 +261,12 @@ expecteof_netconf "$clixon_netconf -qf $cfg" 0 "$DEFAULTHELLO" \
     "<rpc $DEFAULTNS><commit/></rpc>" "" \
     "<rpc-reply $DEFAULTNS><ok/></rpc-reply>"
 
-new "Test 1a: wilma (limited) - 'set ?' shows public/visible/devices/mgmt, NOT secret"
-expectpart "$(echo "set ?" | $clixon_cli -f $cfg -U wilma 2>&1)" 0 "public" "visible" "devices" "mgmt" --not-- "secret"
+# protected is nacm:default-deny-all: hidden for wilma (no rule), shown for admin (permit-all)
+new "Test 1a: wilma (limited) - 'set ?' shows public/visible/devices/mgmt, NOT secret/protected"
+expectpart "$(echo "set ?" | $clixon_cli -f $cfg -U wilma 2>&1)" 0 "public" "visible" "devices" "mgmt" --not-- "secret" "protected"
 
-new "Test 1b: admin - 'set ?' shows all nodes including secret"
-expectpart "$(echo "set ?" | $clixon_cli -f $cfg -U admin 2>&1)" 0 "public" "visible" "devices" "mgmt" "secret"
+new "Test 1b: admin - 'set ?' shows all nodes including secret/protected"
+expectpart "$(echo "set ?" | $clixon_cli -f $cfg -U admin 2>&1)" 0 "public" "visible" "devices" "mgmt" "secret" "protected"
 
 # --- Test 2a: read-default=deny, only /visible permitted ---
 new "Test 2a: Load NACM with read-default=deny, permit only /visible"

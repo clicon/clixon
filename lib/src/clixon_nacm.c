@@ -2336,6 +2336,97 @@ nacm_path_compress_apply(clixon_handle h,
     return retval;
 }
 
+/*! Collect autocli paths of YANG data nodes marked nacm:default-deny-all
+ *
+ * Used when read-default is permit: a marked node with no matching rule is not
+ * readable (RFC 8341 3.4.5 step 9), so hide it from the autocli unless a read
+ * permit rule path equals it or is an ancestor of it.
+ * Does not descend below a marked node: its subtree is either hidden or permitted.
+ * @param[in]  h        Clixon handle (for autocli compress rules)
+ * @param[in]  yn       YANG node whose children are traversed (module, container, etc)
+ * @param[in]  cbpath   Normalized path of yn (no prefixes), restored on return
+ * @param[in]  permits  Normalized read permit rule paths of the user
+ * @param[in]  paths    Add compressed paths of hidden nodes here
+ * @retval     0        OK
+ * @retval    -1        Error
+ */
+static int
+nacm_autocli_default_deny_paths(clixon_handle h,
+                                yang_stmt    *yn,
+                                cbuf         *cbpath,
+                                cvec         *permits,
+                                cvec         *paths)
+{
+    int            retval = -1;
+    yang_stmt     *yc;
+    int            ix;
+    size_t         len;
+    enum rfc_6020  kw;
+    int            ret;
+    cg_var        *cv;
+    char          *node;
+    char          *pp;
+    size_t         pplen;
+    int            permitted;
+    char          *pathc = NULL;
+
+    ix = 0;
+    while ((yc = yn_iter(yn, &ix)) != NULL){
+        kw = yang_keyword_get(yc);
+        if (kw == Y_CHOICE || kw == Y_CASE){ /* Not part of data path */
+            if (nacm_autocli_default_deny_paths(h, yc, cbpath, permits, paths) < 0)
+                goto done;
+            continue;
+        }
+        if (!yang_datanode(yc))
+            continue;
+        len = cbuf_len(cbpath);
+        cprintf(cbpath, "/%s", yang_argument_get(yc));
+        if ((ret = nacm_default_deny(yc, 0, 0)) < 0)
+            goto done;
+        if (ret == 0){
+            if (nacm_autocli_default_deny_paths(h, yc, cbpath, permits, paths) < 0)
+                goto done;
+        }
+        else {
+            /* Permitted if a permit path equals node or is an ancestor of node */
+            node = cbuf_get(cbpath);
+            permitted = 0;
+            cv = NULL;
+            while ((cv = cvec_each(permits, cv)) != NULL){
+                if ((pp = cv_string_get(cv)) == NULL)
+                    continue;
+                pplen = strlen(pp);
+                if (strncmp(node, pp, pplen) == 0 &&
+                    (node[pplen] == '\0' || node[pplen] == '/')){
+                    permitted = 1;
+                    break;
+                }
+            }
+            if (!permitted){
+                if ((pathc = nacm_path_compress_apply(h, node, clicon_dbspec_yang(h))) == NULL)
+                    goto done;
+                if ((cv = cvec_add(paths, CGV_STRING)) == NULL){
+                    clixon_err(OE_UNIX, errno, "cvec_add");
+                    goto done;
+                }
+                if (cv_string_set(cv, pathc) == NULL){
+                    clixon_err(OE_UNIX, errno, "cv_string_set");
+                    goto done;
+                }
+                free(pathc);
+                pathc = NULL;
+            }
+        }
+        cbuf_trunc(cbpath, len);
+    }
+    retval = 0;
+ done:
+    if (pathc)
+        free(pathc);
+    return retval;
+}
+
 /*! Build autocli NACM filter for a user from the NACM XML tree
  *
  * Collects NACM read rules for the user's groups.
@@ -2382,6 +2473,10 @@ nacm_autocli_filter_build(clixon_handle           h,
     int                    k;
     char                  *gname;
     yang_stmt             *yspec;
+    cvec                  *permits = NULL;
+    cbuf                  *cbpath = NULL;
+    yang_stmt             *ymod;
+    int                    ix;
 
     *nafp = NULL;
     if (xnacm == NULL || username == NULL)
@@ -2400,6 +2495,10 @@ nacm_autocli_filter_build(clixon_handle           h,
         goto done;
     }
     if ((naf->naf_paths = cvec_new(0)) == NULL){
+        clixon_err(OE_UNIX, errno, "cvec_new");
+        goto done;
+    }
+    if ((permits = cvec_new(0)) == NULL){
         clixon_err(OE_UNIX, errno, "cvec_new");
         goto done;
     }
@@ -2468,6 +2567,18 @@ nacm_autocli_filter_build(clixon_handle           h,
             path = NULL;
             if ((path = nacm_path_normalize(path0)) == NULL)
                 goto done;
+            /* Save uncompressed read permit paths for default-deny check below */
+            if (naf->naf_deny_default == 0 && strcmp(action, "permit") == 0){
+                cg_var *cv;
+                if ((cv = cvec_add(permits, CGV_STRING)) == NULL){
+                    clixon_err(OE_UNIX, errno, "cvec_add");
+                    goto done;
+                }
+                if (cv_string_set(cv, path) == NULL){
+                    clixon_err(OE_UNIX, errno, "cv_string_set");
+                    goto done;
+                }
+            }
             /* Apply autocli compress rules: remove segments whose YANG nodes are
              * compressed away, so the filter path matches what nacm_build_yang_path
              * produces from the CLIgen tree (which lacks compressed nodes). */
@@ -2503,11 +2614,31 @@ nacm_autocli_filter_build(clixon_handle           h,
             }
         }
     }
+    /* read-default permit: also hide nodes marked nacm:default-deny-all that no
+     * read permit rule covers, RFC 8341 3.4.5 step 9 */
+    if (naf->naf_deny_default == 0 && (yspec = clicon_dbspec_yang(h)) != NULL){
+        if ((cbpath = cbuf_new()) == NULL){
+            clixon_err(OE_UNIX, errno, "cbuf_new");
+            goto done;
+        }
+        ix = 0;
+        while ((ymod = yn_iter(yspec, &ix)) != NULL){
+            if (yang_keyword_get(ymod) != Y_MODULE &&
+                yang_keyword_get(ymod) != Y_SUBMODULE)
+                continue;
+            if (nacm_autocli_default_deny_paths(h, ymod, cbpath, permits, naf->naf_paths) < 0)
+                goto done;
+        }
+    }
     *nafp = naf;
     naf = NULL;
  ok:
     retval = 0;
  done:
+    if (cbpath)
+        cbuf_free(cbpath);
+    if (permits)
+        cvec_free(permits);
     if (path)
         free(path);
     if (pathc)
