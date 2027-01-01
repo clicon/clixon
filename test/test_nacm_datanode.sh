@@ -131,7 +131,8 @@ EOF
 
 # The groups are slightly modified from RFC8341 A.1 ($USER added in admin group)
 # The rule-list is from A.4
-# Note read-default is set to permit to ensure that deny-nacm is meaningful
+# Note read-default is set to permit, but /nacm is nacm:default-deny-all so it is
+# only readable with an explicit permit rule (admin), RFC 8341 3.4.5 step 9
 RULES=$(cat <<EOF
    <nacm xmlns="urn:ietf:params:xml:ns:yang:ietf-netconf-acm">
      <enable-nacm>false</enable-nacm>
@@ -208,6 +209,17 @@ RULES=$(cat <<EOF
            Allow the 'admin' group full access to all acme interfaces.
          </comment>
        </rule>
+       <rule>
+         <name>permit-nacm</name>
+         <path xmlns:nacm="urn:ietf:params:xml:ns:yang:ietf-netconf-acm">
+           /nacm:nacm
+         </path>
+         <access-operations>read</access-operations>
+         <action>permit</action>
+         <comment>
+           Allow the 'admin' group to read /nacm, which is nacm:default-deny-all.
+         </comment>
+       </rule>
      </rule-list>
 
    </nacm>
@@ -270,8 +282,8 @@ expectpart "$(curl -u andy:bar $CURLOPTS -X PUT -H "Content-Type: application/ya
 new "admin can read /nacm"
 expectpart "$(curl -u andy:bar $CURLOPTS -X GET $RCPROTO://localhost/restconf/data/ietf-netconf-acm:nacm/enable-nacm)" 0 "HTTP/$HVER 200" '{"ietf-netconf-acm:enable-nacm":true}'
 
-new "1. limit can read /nacm"
-expectpart "$(curl -u wilma:bar $CURLOPTS -X GET $RCPROTO://localhost/restconf/data/ietf-netconf-acm:nacm/enable-nacm)" 0 "HTTP/$HVER 200" '{"ietf-netconf-acm:enable-nacm":true}' 
+new "1. limit cannot read /nacm (default-deny-all)"
+expectpart "$(curl -u wilma:bar $CURLOPTS -X GET $RCPROTO://localhost/restconf/data/ietf-netconf-acm:nacm/enable-nacm)" 0 "HTTP/$HVER 404" '{"ietf-restconf:errors":{"error":{"error-type":"application","error-tag":"invalid-value","error-severity":"error","error-message":"Instance does not exist"}}}'
 
 # Comment: it should NOT be access-denied, it should be not found, since then you say it exists but you
 # dont have access to it which is insecure

@@ -115,9 +115,15 @@ EOF
     wait_restconf
 
     if $getp; then
-        # default is read allowed so this should always succeed.
+        # Default is read allowed, but /nacm is nacm:default-deny-all so only
+        # a recovery session (putp) sees it, RFC 8341 3.4.5 step 9
+        if $putp; then
+            getdata="<data>$DEFAULT</data>"
+        else
+            getdata="<data/>"
+        fi
         new "get startup default ok"
-        expecteof_netconf "$prefix$clixon_netconf -qf $cfg -U $pseudo" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><get-config><source><candidate/></source><with-defaults xmlns=\"urn:ietf:params:xml:ns:yang:ietf-netconf-with-defaults\">report-all</with-defaults></get-config></rpc>" "" "<rpc-reply $DEFAULTNS><data>$DEFAULT</data></rpc-reply>"
+        expecteof_netconf "$prefix$clixon_netconf -qf $cfg -U $pseudo" 0 "$DEFAULTHELLO" "<rpc $DEFAULTNS><get-config><source><candidate/></source><with-defaults xmlns=\"urn:ietf:params:xml:ns:yang:ietf-netconf-with-defaults\">report-all</with-defaults></get-config></rpc>" "" "<rpc-reply $DEFAULTNS>$getdata</rpc-reply>"
         # This would normally not work except in recovery situations
     else
         new "get startup not ok"

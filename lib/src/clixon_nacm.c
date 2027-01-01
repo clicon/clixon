@@ -497,21 +497,24 @@ nacm_rule_rpc(const char *rpc,
  * matching rule, a node whose definition has nacm:default-deny-all (or,
  * for write, nacm:default-deny-write) is denied, "and all its
  * descendants", so the marks of the ancestors count too.
- * @param[in]  ys     YANG node (data node or rpc), may be NULL
- * @param[in]  write  1: write access (default-deny-write counts too)
- * @retval     1      Denied by default
- * @retval     0      Not marked
- * @retval    -1      Error
+ * @param[in]  ys        YANG node (data node or rpc), may be NULL
+ * @param[in]  write     1: write access (default-deny-write counts too)
+ * @param[in]  ancestors 1: also check ancestors of ys, 0: check ys only
+ * @retval     1         Denied by default
+ * @retval     0         Not marked
+ * @retval    -1         Error
+ * @note When recursing down a data tree, ancestors have already been checked
  */
 static int
 nacm_default_deny(yang_stmt *ys,
-                  int        write)
+                  int        write,
+                  int        ancestors)
 {
-    int exist;
+    int           exist;
+    enum rfc_6020 kw;
 
-    for (; ys != NULL; ys = yang_parent_get(ys)){
-        enum rfc_6020 kw = yang_keyword_get(ys);
-
+    for (; ys != NULL; ys = ancestors ? yang_parent_get(ys) : NULL){
+        kw = yang_keyword_get(ys);
         if (kw == Y_MODULE || kw == Y_SUBMODULE || kw == Y_SPEC)
             break;
         exist = 0;
@@ -682,7 +685,7 @@ nacm_rpc(clixon_handle h,
             (yrpc = yang_find(ymod, Y_RPC, rpc)) != NULL){
             int ret;
 
-            if ((ret = nacm_default_deny(yrpc, 0)) < 0)
+            if ((ret = nacm_default_deny(yrpc, 0, 0)) < 0)
                 goto done;
             if (ret == 1){
                 clixon_debug(CLIXON_DBG_NACM, "NACM rpc %s: default-deny-all", rpc);
@@ -1038,6 +1041,7 @@ nacm_data_write_xrule_xml(cxobj       *xn,
  * @param[in]  pv_list   Precomputed rules + paths that apply to user group
  * @param[in]  defpermit 0 if default deny, 1 is default permit
  * @param[in]  yspec     YANG spec
+ * @param[in]  ancestors 1: check default-deny also on ancestors of xn (top call), 0: xn only
  * @param[out] cbret     Error message if retval = 0
  * @param[out] xpathp    If deny, pointer to failing XPath
  * @retval     1         OK and accept
@@ -1054,6 +1058,7 @@ nacm_datanode_write_recurse(clixon_handle h,
                             prepvec      *pv_list,
                             int           defpermit,
                             yang_stmt    *yspec,
+                            int           ancestors,
                             cbuf         *cbret,
                             char        **xpathp)
 {
@@ -1091,7 +1096,7 @@ nacm_datanode_write_recurse(clixon_handle h,
     if (ret == 0 && xml_spec(xn) != NULL){
         int dd;
 
-        if ((dd = nacm_default_deny(xml_spec(xn), 1)) < 0)
+        if ((dd = nacm_default_deny(xml_spec(xn), 1, ancestors)) < 0)
             goto done;
         if (dd == 1){
             if (netconf_access_denied(cbret, "application", "default deny") < 0)
@@ -1109,7 +1114,7 @@ nacm_datanode_write_recurse(clixon_handle h,
     ix = 0;
     while ((x = xml_child_iter(xn, &ix, CX_ELMNT)) != NULL) {
         if ((ret = nacm_datanode_write_recurse(h, x, pv_list,
-                                               defpermit, yspec, cbret, xpathp)) < 0)
+                                               defpermit, yspec, 0, cbret, xpathp)) < 0)
             goto done;
         if (ret == 0)
             goto deny;
@@ -1201,7 +1206,7 @@ nacm_datanode_write(clixon_handle    h,
     if ((ret = nacm_datanode_write_recurse(h, xreq, pv_list,
                                            strcmp(write_default, "deny"),
                                            clicon_dbspec_yang(h),
-                                           cbret, &xpath)) < 0)
+                                           1, cbret, &xpath)) < 0)
         goto done;
     if (ret == 0) /* deny */
         goto deny;
@@ -1219,7 +1224,7 @@ nacm_datanode_write(clixon_handle    h,
     if (strcmp(write_default, "deny") != 0 && xreq != NULL){
         if ((ret = nacm_datanode_write_recurse(h, xreq, NULL, 1,
                                                clicon_dbspec_yang(h),
-                                               cbret, &xpath)) < 0)
+                                               1, cbret, &xpath)) < 0)
             goto done;
         if (ret == 0)
             goto deny;
@@ -1362,16 +1367,18 @@ nacm_data_read_xrule_xml(cxobj       *xn,
  *
  * @param[in]  h        Clixon handle
  * @param[in]  xn       XML node (requested node)
- * @param[in]  pv_list  Precomputed rules + paths that apply to this user group
- * @param[in]  yspec    YANG spec
- * @retval     0        OK
- * @retval    -1        Error
+ * @param[in]  pv_list   Precomputed rules + paths that apply to this user group
+ * @param[in]  yspec     YANG spec
+ * @param[in]  ancestors 1: check default-deny also on ancestors of xn (top call), 0: xn only
+ * @retval     0         OK
+ * @retval    -1         Error
  */
 static int
 nacm_datanode_read_recurse(clixon_handle h,
                            cxobj        *xn,
                            prepvec      *pv_list,
-                           yang_stmt    *yspec)
+                           yang_stmt    *yspec,
+                           int           ancestors)
 {
     int      retval = -1;
     cxobj   *x;
@@ -1399,7 +1406,7 @@ nacm_datanode_read_recurse(clixon_handle h,
         if (ret == 0){
             int dd;
 
-            if ((dd = nacm_default_deny(xml_spec(xn), 0)) < 0)
+            if ((dd = nacm_default_deny(xml_spec(xn), 0, ancestors)) < 0)
                 goto done;
             if (dd == 1)
                 xml_flag_set(xn, XML_FLAG_DENY);
@@ -1409,7 +1416,7 @@ nacm_datanode_read_recurse(clixon_handle h,
     if (xml_flag(xn, XML_FLAG_DENY) == 0){
         ix = 0;
         while ((x = xml_child_iter(xn, &ix, CX_ELMNT)) != NULL) {
-            if (nacm_datanode_read_recurse(h, x, pv_list, yspec) < 0)
+            if (nacm_datanode_read_recurse(h, x, pv_list, yspec, 0) < 0)
                 goto done;
         }
     }
@@ -1519,7 +1526,7 @@ nacm_datanode_read1(clixon_handle h,
     if (nacm_datanode_prepare(h, xt, NACM_READ, gvec, glen, rlistvec, rlistlen, nsc, &pv_list) < 0)
         goto done;
     /* Then recursively traverse all nodes */
-    if (nacm_datanode_read_recurse(h, xt, pv_list, clicon_dbspec_yang(h)) < 0)
+    if (nacm_datanode_read_recurse(h, xt, pv_list, clicon_dbspec_yang(h), 1) < 0)
         goto done;
     /* Step 8(B) above:
      * If default rule is deny, recursively remove all subtrees that are not marked

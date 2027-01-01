@@ -88,7 +88,8 @@ Developers may need to change their code
 
 ### Corrected Bugs
 
-* Fixed: NACM: add rule-list '*' to apply to every group 
+* Fixed: NACM: add rule-list '*' to apply to every group
+* Fixed: NACM: enforce `nacm:default-deny-all` and `nacm:default-deny-write`, RFC 8341 3.4.4 step 10 and 3.4.5 steps 9-10
 * Fixed: [Event notifications are accepted without a matching YANG definition](https://github.com/clicon/clixon/issues/577)
 * Fixed: Unencoded usernames, groupnames, xpath filters and stream names in internal NETCONF messages
 * Fixed: XPath /descendant:: could cause crash
