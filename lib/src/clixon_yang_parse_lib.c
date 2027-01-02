@@ -215,10 +215,13 @@ ys_grouping_resolve(yang_stmt  *yuses,
 
 /*! This is an augment node, augment the original datamodel.
  *
- * @param[in]  h    Clicon handle
- * @param[in]  ys   The augment statement
- * @retval     0    OK
- * @retval    -1    Error
+ * @param[in]  h       Clicon handle
+ * @param[in]  ys      The augment statement
+ * @param[in]  ytarget Target node, or NULL if the target was not found. It is
+ *                     resolved by the caller, see yang_resolve_augments() and
+ *                     yang_apply_uses_augment()
+ * @retval     0       OK
+ * @retval    -1       Error
  * @see RFC7950 Sec 7.17
  * The target node MUST be either a container, list, choice, case, input,
  * output, or notification node.
@@ -234,18 +237,17 @@ ys_grouping_resolve(yang_stmt  *yuses,
  * @see yang_expand_uses_node  similar but for uses/grouping
  */
 static int
-yang_augment_node(clixon_handle h,
-                  yang_stmt    *ys)
+yang_augment_node(clixon_handle             h,
+                  yang_stmt                *ys,
+                  yang_stmt                *ytarget)
 {
     int           retval = -1;
     char         *schema_nodeid;
-    yang_stmt    *ytarget = NULL;
     yang_stmt    *yc0;
     yang_stmt    *yc;
     yang_stmt    *ymod;
     yang_stmt    *ywhen = NULL;
     yang_stmt    *ywhen0;
-    yang_stmt    *yp;
     enum rfc_6020 targetkey;
     enum rfc_6020 childkey;
     int           inext;
@@ -256,19 +258,6 @@ yang_augment_node(clixon_handle h,
     }
     schema_nodeid = yang_argument_get(ys);
     clixon_debug(CLIXON_DBG_YANG | CLIXON_DBG_DETAIL, "%s", schema_nodeid);
-    /* Find the target  RFC7950 Sec 7.17
-     * If the "augment" statement is on the top level in a module or
-     * submodule, the absolute form of a schema node identifier
-     * MUST be used.  If the "augment" statement is a substatement to the
-     * "uses" statement, the descendant form MUST be used.
-     */
-    yp = yang_parent_get(ys);
-    if (yang_keyword_get(yp) == Y_USES){
-        if (yang_desc_schema_nodeid(yang_parent_get(yp), schema_nodeid, &ytarget) < 0)
-            goto done;
-    }
-    else if (yang_abs_schema_nodeid(ys, schema_nodeid, &ytarget) < 0)
-        goto done;
     if (ytarget == NULL){
         if (clicon_option_bool(h, "CLICON_YANG_AUGMENT_ACCEPT_BROKEN")){
             /* Log a warning and proceed if augment target not found
@@ -428,6 +417,210 @@ yang_augment_node(clixon_handle h,
  ok:
    retval = 0;
  done:
+    return retval;
+}
+
+/*! Parse and validate an absolute schema node identifier for a top-level augment
+ *
+ * RFC7950 Sec 7.17
+ * If the "augment" statement is on the top level in a module or submodule, the
+ * absolute form of a schema node identifier MUST be used.
+ *
+ * This function is basically a copy of the parsing part of yang_abs_schema_nodeid()
+ *
+ * @param[in]  ys               Augment statement holding the target path
+ * @param[in]  schema_nodeid    Absolute schema-node-id, ie /a/b
+ * @param[out] cvvp             Path segments, caller frees with cvec_free()
+ * @retval     0                OK
+ * @retval    -1                Error, with clixon_err called
+ * @see yang_abs_schema_nodeid
+ */
+static int
+yang_augment_parse_absolute(yang_stmt  *ys,
+                            const char *schema_nodeid,
+                            cvec      **cvvp)
+{
+    int        retval = -1;
+    yang_stmt *yspec;
+    cvec      *cvv = NULL;
+    cvec      *nsc = NULL;
+    cg_var    *cv;
+    char      *prefix;
+    char      *ns;
+
+    if (schema_nodeid[0] != '/'){
+        clixon_err(OE_YANG, EINVAL, "absolute schema nodeid should start with /");
+        goto done;
+    }
+    if ((yspec = ys_spec(ys)) == NULL){
+        clixon_err(OE_YANG, EINVAL, "No yang spec");
+        goto done;
+    }
+    if (uri_str2cvec(schema_nodeid, '/', ':', 1, &cvv) < 0)
+        goto done;
+    if (xml_nsctx_yang(ys, &nsc) < 0)
+        goto done;
+    /* A node identifier segment is [prefix ":"] identifier. An unprefixed
+     * segment holds the identifier in the name field and an empty value, so it
+     * has no prefix. This is the normalization yang_abs_schema_nodeid() makes.
+     */
+    cv = NULL;
+    while ((cv = cvec_each(cvv, cv)) != NULL){
+        if (cv_string_get(cv) == NULL || !strlen(cv_string_get(cv)))
+            prefix = NULL;
+        else
+            prefix = cv_name_get(cv);
+        if ((ns = xml_nsctx_get(nsc, prefix)) == NULL){
+            clixon_err(OE_YANG, EFAULT,
+                       "No namespace for prefix: %s in schema node identifier: %s",
+                       prefix, schema_nodeid);
+            goto done;
+        }
+        if (yang_find_module_by_namespace(yspec, ns) == NULL){
+            clixon_err(OE_YANG, EFAULT,
+                       "No module for namespace: %s in schema node identifier: %s",
+                       ns, schema_nodeid);
+            goto done;
+        }
+    }
+    *cvvp = cvv;
+    cvv = NULL;
+    retval = 0;
+ done:
+    if (cvv)
+        cvec_free(cvv);
+    if (nsc)
+        cvec_free(nsc);
+    return retval;
+}
+
+/*! One top-level augment and its sort key.
+ */
+struct yang_augment_item{
+    yang_stmt *ys;    /* The augment statement */
+    size_t     order; /* Collection order, used as tie-breaker */
+    size_t     depth; /* Number of segments of the target path */
+};
+
+/*! Compare top-level augments by target path depth.
+ *
+ * If one augment targets a node added by another, its target path has more
+ * segments (i.e., is deeper). Sorting with this key puts providers before consumers.
+ */
+static int
+yang_augment_item_cmp(const void *a,
+                      const void *b)
+{
+    const struct yang_augment_item *ya = a;
+    const struct yang_augment_item *yb = b;
+
+    if (ya->depth != yb->depth)
+        return ya->depth < yb->depth ? -1 : 1;
+    /* If depths are equal, neither depends on the other, use collection order as tie-breaker */
+    if (ya->order != yb->order)
+        return ya->order < yb->order ? -1 : 1;
+    return 0;
+}
+
+/*! Resolve top-level augments of all modules.
+ *
+ * The module/submodule DAG order of ylist covers import/include dependencies
+ * only. Augment-to-augment dependencies need not follow it: the two augments
+ * may be in the same module or submodule, in different submodules of the same
+ * main module, or in a submodule and its main module.
+ *
+ * This function resolves top-level augment statements in three steps:
+ * 1. Collect all top-level augments and validate their target paths.
+ * 2. Sort the augments by target-path depth, shallowest first, so that
+ *    provider augments are applied before consumer augments. ylist order is
+ *    only used as a tie-breaker for equal depths.
+ * 3. Apply the augments in the sorted order.
+ *
+ * @param[in]  h      Clicon handle
+ * @param[in]  ylist  Module/submodule list for this parse batch
+ * @param[in]  ylen   Length of ylist
+ * @retval     0      OK
+ * @retval    -1      Error
+ * @see yang_augment_parse_absolute  Parses and validates an augment's target path
+ */
+static int
+yang_resolve_augments(clixon_handle      h,
+                      struct yang_stmt **ylist,
+                      int                ylen)
+{
+    int                       retval = -1;
+    struct yang_augment_item *yaugs = NULL;
+    size_t                    len = 0;
+    size_t                    j;
+    int                       i;
+
+    /* Count top-level augments to size the array */
+    for (i=0; i<ylen; i++){
+        yang_stmt *ys;
+        int        inext = 0;
+
+        while ((ys = yn_iter(ylist[i], &inext)) != NULL)
+            if (yang_keyword_get(ys) == Y_AUGMENT)
+                len++;
+    }
+    if (len == 0)
+        goto ok;
+    if ((yaugs = calloc(len, sizeof(*yaugs))) == NULL){
+        clixon_err(OE_UNIX, errno, "calloc");
+        goto done;
+    }
+    /* Step 1: Collect the augments and the depth of their target path. */
+    j = 0;
+    for (i=0; i<ylen; i++){
+        yang_stmt *ys;
+        int        inext = 0;
+
+        while ((ys = yn_iter(ylist[i], &inext)) != NULL){
+            cvec *cvv = NULL;
+
+            if (yang_keyword_get(ys) != Y_AUGMENT)
+                continue;
+            /* Parse the augment's target path for validation and depth calculation */
+            if (yang_augment_parse_absolute(ys, yang_argument_get(ys), &cvv) < 0) {
+                /* The previous implementation of augment resolution would
+                 * raise errors for invalid target paths and abort the entire
+                 * resolution.
+                 * This "if-goto" branch can preserve the previous behavior.
+                */
+                goto done;
+            }
+            /* Calculate the depth of the target path */
+            yaugs[j].depth = cvec_len(cvv);
+            cvec_free(cvv);
+            yaugs[j].ys = ys;
+            yaugs[j].order = j;
+            j++;
+        }
+    }
+    /* Step 2: Sort the augments by the target-path depth */
+    if (len > 1)
+        qsort(yaugs, len, sizeof(*yaugs), yang_augment_item_cmp);
+    /* Step 3: Resolve and apply the augments in sorted target path order. */
+    for (j=0; j<len; j++){
+        yang_stmt *ytarget = NULL;
+
+        /* The target path is parsed a second time here inside
+         * yang_abs_schema_nodeid(). Which can be avoided if the parsing
+         * and the schema_nodeid_iterate() parts of yang_abs_schema_nodeid()
+         * are separated.
+         */
+        if (yang_abs_schema_nodeid(yaugs[j].ys,
+                                   yang_argument_get(yaugs[j].ys),
+                                   &ytarget) < 0)
+            goto done;
+        if (yang_augment_node(h, yaugs[j].ys, ytarget) < 0)
+            goto done;
+    }
+ ok:
+    retval = 0;
+ done:
+    if (yaugs)
+        free(yaugs);
     return retval;
 }
 
@@ -758,34 +951,46 @@ yang_expand_uses_node(clixon_handle h,
     return retval;
 }
 
-/*! Find all top-level augments in a module and change original datamodels.
+/*! Apply "uses-augment-stmt" augments of a uses node.
  *
- * @param[in]  h     Clicon handle
- * @param[in]  ymod  Yang statement of type module/sub-module
- * @retval     0     OK
- * @retval    -1     Error
- * Note there is an ordering problem, where an augment in one module depends on an augment in
- * another module not yet augmented.
+ * A uses-augment-stmt is an augment substatement of a uses statement
+ * (RFC7950 Sec 7.13). Its target uses the descendant form. The grouping nodes
+ * are expanded in place as siblings of the uses statement, so the search starts
+ * at the parent of the uses statement.
+ *
+ * @param[in]  h      Clicon handle
+ * @param[in]  yn     The parent node of uses statement
+ * @param[in]  yuses  Uses statement
+ * @retval     0      OK
+ * @retval    -1      Error
+ * @see yang_augment_node
+ * @see yang_resolve_augments
  */
 static int
-yang_augment_module(clixon_handle h,
-                    yang_stmt    *ymod)
-
+yang_apply_uses_augment(clixon_handle h,
+                        yang_stmt    *yn,
+                        yang_stmt    *yuses)
 {
     int        retval = -1;
     yang_stmt *ys;
+    yang_stmt *ytarget = NULL;
     int        inext;
 
     inext = 0;
-    while ((ys = yn_iter(ymod, &inext)) != NULL){
-        switch (yang_keyword_get(ys)){
-        case Y_AUGMENT: /* top-level */
-            if (yang_augment_node(h, ys) < 0)
-                goto done;
-            break;
-        default:
-            break;
-        }
+    while ((ys = yn_iter(yuses, &inext)) != NULL){
+        if (yang_keyword_get(ys) != Y_AUGMENT)
+            continue;
+        /* Find the uses-augment's target path
+         * RFC7950 Sec 7.17
+         * If the "augment" statement is a substatement to the
+         * "uses" statement, the descendant form MUST be used.
+         */
+        if (yang_desc_schema_nodeid(yn,
+                                    yang_argument_get(ys),
+                                    &ytarget) < 0)
+            goto done;
+        if (yang_augment_node(h, ys, ytarget) < 0)
+            goto done;
     }
     retval = 0;
  done:
@@ -825,7 +1030,7 @@ yang_expand_grouping(clixon_handle h,
                 if (yang_expand_uses_node(h, yn, ys, i) < 0)
                     goto done;
                 yang_flag_set(ys, YANG_FLAG_GROUPING);
-                if (yang_augment_module(h, ys) < 0)
+                if (yang_apply_uses_augment(h, yn, ys) < 0)
                     goto done;
             }
             break;
@@ -1630,13 +1835,11 @@ yang_parse_post(clixon_handle h,
         if (yang_expand_grouping(h, ylist[i]) < 0)
             goto done;
     }
-    /* 7: Top-level augmentation of all modules.
-     * Note: There is an ordering problem, where an augment in one module depends on an augment in
-     * another module not yet augmented.
+    /* 7: Top-level augmentation of all modules. See yang_resolve_augments() for
+     * the ordering rules.
      */
-    for (i=0; i<ylen; i++)
-        if (yang_augment_module(h, ylist[i]) < 0)
-            goto done;
+    if (yang_resolve_augments(h, ylist, ylen) < 0)
+        goto done;
     /* 8: Check deviations: not-supported add/delete/replace statements
      *    done late since eg groups must be expanded
      */
